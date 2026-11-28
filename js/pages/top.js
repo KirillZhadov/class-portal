@@ -2,7 +2,8 @@
 //  TOP — лучшие достижения по лайкам
 // ============================================================
 
-import { escapeHtml, formatCategoryPath, plural } from '../lib/utils.js';
+import { escapeHtml, plural } from '../lib/utils.js';
+import { formatCategoryPath } from '../config/categories.js';
 import { state } from '../lib/state.js';
 import { fetchAchievements, fetchAuthor } from '../lib/api.js';
 import { showPage, backToMainButtonHtml, bindBackToMain, showLoadingState } from '../ui/layout.js';
