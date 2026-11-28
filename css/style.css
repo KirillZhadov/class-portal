@@ -597,3 +597,169 @@ textarea {
     color-scheme: light;
   }
 }
+
+/* ============================================================
+   ПЕРЕКРЫТИЕ ИНЛАЙН-СТИЛЕЙ ИЗ app.js
+   Красный #800020, золотой #FFD700, лайм #FF0000 → палитра сайта
+   ============================================================ */
+
+/* ---- главные кнопки: профиль, достижение, сохранить ---- */
+
+#editProfileBtn,
+#showAddAchievementBtn,
+#saveProfileBtn,
+#submitAchievementBtn,
+#editFullBtn,
+#saveEditBtn {
+  display: inline-block;
+  padding: 9px 16px !important;
+  margin: 0 8px 12px 0 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  color: #fff !important;
+  background: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+  transition: filter .15s;
+}
+
+#editProfileBtn:hover,
+#showAddAchievementBtn:hover,
+#saveProfileBtn:hover,
+#submitAchievementBtn:hover,
+#editFullBtn:hover,
+#saveEditBtn:hover {
+  filter: brightness(.93);
+}
+
+/* ---- отмена ---- */
+
+#cancelEditBtn,
+#cancelAddAchievementBtn,
+#cancelEditAchBtn {
+  display: inline-block;
+  padding: 9px 16px !important;
+  margin: 0 8px 12px 0 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: var(--muted) !important;
+  background: #fff !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+}
+
+#cancelEditBtn:hover,
+#cancelAddAchievementBtn:hover,
+#cancelEditAchBtn:hover {
+  color: var(--ink) !important;
+  background: var(--fill) !important;
+}
+
+/* ---- удаление: красное, но сдержанное ---- */
+
+#adminDeleteUserBtn,
+#deleteFullBtn {
+  display: inline-block;
+  padding: 9px 16px !important;
+  margin: 0 8px 12px 0 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #B4443C !important;
+  background: #fff !important;
+  border: 1px solid #E4C9C6 !important;
+  border-radius: 7px !important;
+  cursor: pointer !important;
+}
+
+#adminDeleteUserBtn:hover,
+#deleteFullBtn:hover {
+  background: #FBF1F0 !important;
+}
+
+/* ---- формы редактирования и добавления ---- */
+
+#addAchievementForm,
+#editProfileForm,
+#editFormContainer > div {
+  padding: 18px !important;
+  margin-bottom: 15px !important;
+  background: var(--fill) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+}
+
+#addAchievementForm input,
+#addAchievementForm select,
+#addAchievementForm textarea,
+#editProfileForm input,
+#editFormContainer input,
+#editFormContainer select,
+#editFormContainer textarea {
+  width: 100% !important;
+  padding: 9px 11px !important;
+  margin: 0 0 8px !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  color: var(--ink) !important;
+  background: #fff !important;
+  border: 1px solid var(--field-line) !important;
+  border-radius: 7px !important;
+}
+
+#addAchievementForm input:focus,
+#addAchievementForm select:focus,
+#addAchievementForm textarea:focus,
+#editProfileForm input:focus,
+#editFormContainer input:focus,
+#editFormContainer select:focus,
+#editFormContainer textarea:focus {
+  outline: 0 !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft) !important;
+}
+
+/* ---- лайки: активный салатовый, неактивный бирюзовый ---- */
+
+.like-icon[style*="#FF0000"],
+.like-btn[style*="#FF0000"] {
+  color: var(--lime) !important;
+  font-family: inherit !important;
+  font-weight: 400 !important;
+}
+
+.like-icon[style*="#888"],
+.like-btn[style*="#888"] {
+  color: var(--accent) !important;
+  font-family: inherit !important;
+  font-weight: 400 !important;
+}
+
+.like-btn,
+.like-icon {
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+
+/* ---- подпись «введите предмет/вид спорта» внутри каскада ---- */
+
+#catLevel1,
+#catLevel2,
+#catLevel3,
+#catLevelPlace,
+#catTextInput {
+  width: 100% !important;
+  padding: 9px 11px !important;
+  margin: 0 0 8px !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  color: var(--ink) !important;
+  background: #fff !important;
+  border: 1px solid var(--field-line) !important;
+  border-radius: 7px !important;
+}
