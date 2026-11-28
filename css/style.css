@@ -728,13 +728,72 @@ textarea {
   box-shadow: 0 0 0 3px var(--accent-soft) !important;
 }
 
-/* ---- лайки: активный салатовый, неактивный бирюзовый ---- */
+/* ============================================================
+   ЛАЙК
+   Неактивный — прозрачный, серая обводка
+   Активный   — салатовый (цвет бренда «7В»)
+   ============================================================ */
 
-.like-icon[style*="#FF0000"],
-.like-btn[style*="#FF0000"] {
-  color: var(--lime) !important;
-  font-family: inherit !important;
-  font-weight: 400 !important;
+.js-like {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid #d5d9dc;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s, transform .15s;
+}
+
+.js-like:hover {
+  transform: scale(1.05);
+}
+
+/* --- Неактивный: прозрачный, серый контур --- */
+.js-like.is-not-liked,
+.js-like.is-not-liked .js-like__icon,
+.js-like.is-not-liked .js-like__count {
+  color: #8a9196;
+}
+
+.js-like.is-not-liked {
+  border-color: #d5d9dc;
+  background: transparent;
+}
+
+.js-like.is-not-liked:hover {
+  border-color: #b9bfc4;
+  color: #6f7579;
+}
+
+/* --- Активный: салатовый, заливка --- */
+.js-like.is-liked,
+.js-like.is-liked .js-like__icon,
+.js-like.is-liked .js-like__count {
+  color: #6aa22f;
+}
+
+.js-like.is-liked {
+  border-color: #8BC34A;
+  background: rgba(139, 195, 74, 0.16);
+}
+
+.js-like.is-liked:hover {
+  background: rgba(139, 195, 74, 0.26);
+}
+
+.js-like__icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.js-like__count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .like-icon[style*="#888"],
