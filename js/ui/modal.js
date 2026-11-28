@@ -3,17 +3,15 @@
 // ============================================================
 
 import { $id, escapeHtml, formatDateTime, hasRole } from '../lib/utils.js';
-import { state, markLiked, markUnliked } from '../lib/state.js';
+import { state } from '../lib/state.js';
 import { ROLE_ADMIN } from '../lib/utils.js';
 import {
-    fetchAchievement, fetchAuthorName, toggleLike,
+    fetchAchievement, fetchAuthorName,
     editAchievement, deleteAchievement
 } from '../lib/api.js';
 import { buildCategoryPath, parseCategoryPath, CATEGORIES_CONFIG } from '../config/categories.js';
 import { likeButtonHtml } from './card.js';
-
-// Храним для текущей открытой карточки
-let modalLikeDocId = null;
+import { bindLikeButtons } from './likes.js';
 
 // ============================================================
 //  ОТКРЫТЬ / ЗАКРЫТЬ
@@ -33,7 +31,6 @@ export function closeModal() {
     const body = $id('modalBody');
     if (modal) modal.style.display = 'none';
     if (body) body.innerHTML = '';
-    modalLikeDocId = null;
 }
 
 function bindModalClose() {
@@ -41,7 +38,6 @@ function bindModalClose() {
     if (closeBtn) closeBtn.onclick = closeModal;
 }
 
-// Клик по фону закрывает окно
 export function initModalBackdrop() {
     const modal = $id('modal');
     if (!modal) return;
@@ -96,32 +92,9 @@ export async function showAchievement(id, onChanged) {
       </div>
     `);
 
-        // ---- лайк ----
-        document.querySelector('.js-like')?.addEventListener('click', async (e) => {
-            const btn = e.currentTarget;
-            const wasLiked = btn.classList.contains('is-liked');
-            const countEl = btn.querySelector('.js-like__count');
-            const currentCount = parseInt(countEl.textContent, 10) || 0;
-
-            btn.classList.toggle('is-liked');
-            btn.classList.toggle('is-not-liked');
-            btn.querySelector('.js-like__icon').textContent = wasLiked ? '♡' : '♥';
-            countEl.textContent = currentCount + (wasLiked ? -1 : 1);
-
-            if (wasLiked) markUnliked(a.id); else markLiked(a.id);
-
-            try {
-                await toggleLike(a.id, wasLiked, modalLikeDocId);
-
-                // Обновляем количество лайков в локальном кеше
-                if (state.cache.achievements) {
-                    const item = state.cache.achievements.find((x) => x.id === a.id);
-                    if (item) item.likesCount = (item.likesCount || 0) + (wasLiked ? -1 : 1);
-                }
-                if (typeof onChanged === 'function') onChanged();
-            } catch (err) {
-                console.error('Ошибка лайка:', err);
-            }
+        // ---- лайк: вся логика теперь в likes.js ----
+        bindLikeButtons($id('modalBody'), () => {
+            if (typeof onChanged === 'function') onChanged();
         });
 
         // ---- редактирование ----
@@ -199,7 +172,6 @@ function renderEditForm(a) {
   `;
     container.style.display = 'block';
 
-    // Каскад — заполняем по существующей категории
     prefillEditSelects(parts);
 
     document.getElementById('editCatLevel1').addEventListener('change', () => onEditLevel1(parts));
@@ -223,6 +195,7 @@ function renderEditForm(a) {
             await editAchievement(a.id, title, category, desc);
             closeModal();
             if (typeof window.__onAchievementEdited === 'function') window.__onAchievementEdited();
+            if (typeof window.__showMain === 'function') window.__showMain();
         } catch (err) {
             alert('Ошибка редактирования: ' + err.message);
         }
