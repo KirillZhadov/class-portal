@@ -4,73 +4,124 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>7 «В» — Достижения</title>
+  <meta name="theme-color" content="#ffffff" />
+  <title>7В КЛАСС — достижения</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&display=swap" rel="stylesheet" />
+
   <link rel="stylesheet" href="css/style.css" />
 </head>
 
 <body>
 
-  <header class="header">
-    <div class="header__container">
-      <div class="header__title">7 «В» класс</div>
-    </div>
+  <header class="site-header">
+    <div class="logo"><b>7В</b>КЛАСС</div>
+    <div class="site-header__rule"></div>
   </header>
 
   <main class="main" id="app">
-    <h1 class="main__heading">Достижения</h1>
 
     <!-- АВТОРИЗАЦИЯ -->
     <div id="authContainer">
+
       <div id="loginForm">
-        <h2>Вход</h2>
-        <input type="email" id="loginEmail" placeholder="Email" />
-        <input type="password" id="loginPassword" placeholder="Пароль" />
-        <button id="loginBtn">Войти</button>
-        <p>Нет аккаунта? <a href="#" id="showRegister">Зарегистрироваться</a></p>
-      </div>
-      <div id="registerForm" style="display:none;">
-        <h2>Регистрация</h2>
-        <input type="text" id="regFirstName" placeholder="Имя" required />
-        <input type="text" id="regLastName" placeholder="Фамилия" required />
-        <input type="email" id="regEmail" placeholder="Email" required />
-        <input type="password" id="regPassword" placeholder="Пароль (минимум 6 символов)" required />
-        <div style="display:flex; gap:10px; align-items:center; margin:5px 0;">
-          <label>Класс: <input type="number" id="regClassNumber" placeholder="Номер" style="width:80px;"
-              required /></label>
-          <label>Буква: <input type="text" id="regClassLetter" placeholder="Буква" style="width:60px;" required
-              maxlength="1" /></label>
+        <h2 class="auth__title">Вход</h2>
+        <p class="auth__sub">Портал достижений 7 «В» класса</p>
+
+        <div class="field">
+          <span class="field__label">Email</span>
+          <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email" />
         </div>
-        <label>Дата рождения (необязательно): <input type="date" id="regBirthDate" /></label>
-        <button id="registerBtn">Зарегистрироваться</button>
-        <p>Уже есть аккаунт? <a href="#" id="showLogin">Войти</a></p>
+        <div class="field">
+          <span class="field__label">Пароль</span>
+          <input type="password" id="loginPassword" placeholder="••••••" autocomplete="current-password" />
+        </div>
+
+        <button type="button" id="loginBtn" class="btn btn--block">Войти</button>
+
+        <p class="auth__switch">
+          Нет аккаунта?
+          <button type="button" class="link-btn" id="showRegister">Зарегистрироваться</button>
+        </p>
       </div>
+
+      <div id="registerForm" style="display:none;">
+        <h2 class="auth__title">Регистрация</h2>
+        <p class="auth__sub">Имя и класс нужны, чтобы достижения попали в ленту</p>
+
+        <div class="field">
+          <span class="field__label">Имя</span>
+          <input type="text" id="regFirstName" placeholder="Иван" required />
+        </div>
+        <div class="field">
+          <span class="field__label">Фамилия</span>
+          <input type="text" id="regLastName" placeholder="Иванов" required />
+        </div>
+        <div class="field">
+          <span class="field__label">Email</span>
+          <input type="email" id="regEmail" placeholder="you@example.com" required />
+        </div>
+        <div class="field">
+          <span class="field__label">Пароль</span>
+          <input type="password" id="regPassword" placeholder="Минимум 6 символов" required />
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <span class="field__label">Класс</span>
+            <input type="number" id="regClassNumber" placeholder="7" min="1" max="11" required />
+          </div>
+          <div class="field">
+            <span class="field__label">Буква</span>
+            <input type="text" id="regClassLetter" placeholder="В" maxlength="1" required />
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field__label">Дата рождения (необязательно)</span>
+          <input type="date" id="regBirthDate" />
+        </div>
+
+        <button type="button" id="registerBtn" class="btn btn--block">Зарегистрироваться</button>
+
+        <p class="auth__switch">
+          Уже есть аккаунт?
+          <button type="button" class="link-btn" id="showLogin">Войти</button>
+        </p>
+      </div>
+
     </div>
 
-    <!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ (после входа) -->
+    <!-- ПРИЛОЖЕНИЕ -->
     <div id="appContent" style="display:none;">
 
-      <!-- ГЛАВНАЯ ЛЕНТА (без кнопки добавления) -->
       <div id="mainFeed">
-        <section class="feed">
-          <h2 class="feed__label">Лента новых достижений</h2>
-          <div class="feed__card" id="newAchievementCard">
-            <div class="feed__card-placeholder">Загрузка...</div>
-          </div>
-          <div class="feed__links">
-            <a href="#" id="showProfileLink" class="feed__link">Мой профиль</a>
-            <a href="#" id="showStudentsLink" class="feed__link">Список учеников</a>
-            <a href="#" id="showTopLink" class="feed__link">Лучшие достижения</a>
-            <a href="#" id="showStatisticsLink" class="feed__link">Статистика (учитель)</a>
-          </div>
-        </section>
+        <h1 class="page-title">Достижения</h1>
+        <p class="page-sub">Новые достижения класса за неделю</p>
+
+        <h2 class="feed__label">Лента новых достижений</h2>
+        <div class="feed__card" id="newAchievementCard">
+          <div class="feed__card-placeholder">Загрузка...</div>
+        </div>
+
+        <nav class="nav-links">
+          <button type="button" class="nav-link" id="showProfileLink">Мой профиль</button>
+          <button type="button" class="nav-link" id="showStudentsLink">Список учеников</button>
+          <button type="button" class="nav-link" id="showTopLink">Лучшие достижения</button>
+          <button type="button" class="nav-link" id="showStatisticsLink" style="display:none;">Статистика</button>
+        </nav>
       </div>
 
-      <!-- КОНТЕЙНЕР ДЛЯ СТРАНИЦ (ПРОФИЛЬ, ТОП, СТАТИСТИКА) -->
       <div id="pageContainer"></div>
 
-      <!-- КНОПКА ВЫХОДА -->
-      <button id="logoutBtn" style="margin-top:30px;">Выйти</button>
+      <div class="footer-actions">
+        <button type="button" id="logoutBtn" class="btn btn--quiet">Выйти</button>
+      </div>
+
     </div>
+
   </main>
 
   <!-- МОДАЛЬНОЕ ОКНО -->

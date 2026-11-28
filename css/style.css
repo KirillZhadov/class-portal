@@ -1,271 +1,599 @@
-* {
-  margin: 0;
-  padding: 0;
+/* ============================================================
+   7В КЛАСС — стили портала достижений
+   Палитра: бирюза — акцент (линии, ссылки, кнопки),
+   лайм — второй цвет (логотип, активный лайк)
+   ============================================================ */
+
+:root {
+  --accent: #2A8C9E;
+  --accent-soft: rgba(42, 140, 158, .10);
+  --lime: #8BC34A;
+  --ink: #23272A;
+  --muted: #6B7270;
+  --line: #E3E6E6;
+  --field-line: #D5DADA;
+  --fill: #F6F8F8;
+  --rule: #4A5150;
+  --radius: 10px;
+}
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  font-family: Arial, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
+  margin: 0;
+  font-family: "PT Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
   background: #fff;
 }
 
-.header {
-  background: #800020;
-  padding: 15px 20px;
+h1, h2, h3, h4, p {
+  margin: 0;
 }
 
-.header__container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  max-width: 1200px;
+button {
+  font-family: inherit;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ---------- шапка ---------- */
+
+.site-header {
+  max-width: 650px;
   margin: 0 auto;
+  padding: 20px 20px 0;
 }
 
-.header__title {
-  color: #FFD700;
-  font-size: 2rem;
-  font-weight: bold;
-  letter-spacing: 2px;
+.logo {
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: -.1px;
+  line-height: 1.1;
+  color: var(--ink);
 }
+
+.logo b {
+  color: var(--lime);
+  font-weight: 400;
+}
+
+.site-header__rule {
+  height: 2px;
+  background: var(--accent);
+  margin: 11px -20px 0;
+}
+
+/* ---------- контейнер ---------- */
 
 .main {
-  max-width: 900px;
+  max-width: 650px;
   margin: 0 auto;
-  padding: 20px;
-  position: relative;
+  padding: 24px 20px 56px;
 }
 
-.main__heading {
-  color: #800020;
-  font-size: 2.2rem;
-  text-align: center;
-  border-bottom: 2px solid #800020;
-  padding-bottom: 10px;
-  margin-bottom: 20px;
+.page-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  line-height: 1.2;
 }
 
-.feed__label {
-  font-size: 1.4rem;
-  margin-bottom: 15px;
-  color: #333;
-  text-align: center;
+.page-sub {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 22px;
 }
 
-.feed__card {
-  background: #f9f9f9;
-  border: 1px solid #ddd;
-  border-radius: 12px;
-  padding: 20px;
-  min-height: 200px;
-  cursor: pointer;
-  transition: box-shadow 0.2s;
+.feed__label,
+#pageContainer h3 {
+  font-size: 16px;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--rule);
+  margin: 0 0 12px;
+}
+
+#pageContainer h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  line-height: 1.25;
+  margin: 0 0 6px;
+}
+
+#pageContainer h4 {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+#pageContainer h3 {
+  margin-top: 24px;
+}
+
+#pageContainer hr,
+.modal-content hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 20px 0;
+}
+
+#pageContainer p,
+#modalBody p {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+#pageContainer p strong,
+#modalBody p strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- поля ---------- */
+
+.field {
+  margin-bottom: 13px;
+}
+
+.field__label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.field-row {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
+  gap: 10px;
 }
 
-.feed__card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+.field-row .field {
+  flex: 1;
 }
 
-.feed__card-placeholder {
-  color: #888;
-  font-size: 1.1rem;
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
-.feed__links {
-  margin-top: 30px;
-  display: flex;
-  justify-content: space-around;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.feed__link {
-  color: #800020;
-  font-size: 1.1rem;
-  font-weight: bold;
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  transition: border-color 0.2s;
-  cursor: pointer;
-}
-
-.feed__link:hover {
-  border-bottom-color: #800020;
-}
-
-.btn-primary {
-  background: #800020;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 8px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.btn-primary:hover {
-  background: #a0002a;
-}
-
-#authContainer {
-  max-width: 400px;
-  margin: 0 auto 30px;
-  background: #f5f5f5;
-  padding: 30px;
-  border-radius: 12px;
-}
-
-#authContainer input {
+.field input,
+.field select,
+#authContainer input,
+#addAchievementForm input,
+#addAchievementForm select,
+#addAchievementForm textarea,
+.stat-block input,
+.stat-block select {
   width: 100%;
-  padding: 10px;
-  margin: 8px 0;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  padding: 9px 11px;
+  font-size: 14px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--field-line);
+  border-radius: 7px;
+  transition: border-color .15s, box-shadow .15s;
 }
 
-#authContainer button {
-  width: 100%;
-  padding: 10px;
-  background: #800020;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-#authContainer button:hover {
-  background: #a0002a;
-}
-
-#authContainer a {
-  color: #800020;
-  cursor: pointer;
+.field input:focus,
+#authContainer input:focus,
+#addAchievementForm input:focus,
+#addAchievementForm select:focus,
+#addAchievementForm textarea:focus,
+.stat-block input:focus,
+.stat-block select:focus {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 #addAchievementForm input,
 #addAchievementForm select,
 #addAchievementForm textarea {
-  width: 100%;
-  padding: 8px;
-  margin: 6px 0;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  margin-bottom: 8px;
 }
 
-#addAchievementForm button {
-  padding: 8px 16px;
-  margin: 6px 6px 0 0;
-  border: none;
-  border-radius: 6px;
+/* ---------- авторизация ---------- */
+
+#authContainer {
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.auth__title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.auth__sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+
+.auth__switch {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 14px;
+  text-align: center;
+}
+
+/* ---------- кнопки ---------- */
+
+.btn,
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
   cursor: pointer;
+  transition: filter .15s, background .15s, color .15s;
 }
 
-#addAchievementForm button:first-of-type {
-  background: #800020;
-  color: white;
+.btn:hover,
+.btn-primary:hover {
+  filter: brightness(.93);
 }
 
-#addAchievementForm button:last-of-type {
-  background: #ccc;
+.btn:active,
+.btn-primary:active {
+  filter: brightness(.87);
 }
+
+.btn--block {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.btn--quiet {
+  color: var(--muted);
+  background: #fff;
+  border-color: var(--line);
+}
+
+.btn--quiet:hover {
+  color: var(--ink);
+  border-color: #C9CFCF;
+  filter: none;
+}
+
+/* кнопки-ссылки: навигация, «зарегистрироваться», пагинация */
+
+.link-btn,
+.nav-link {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  padding: 0 0 1px;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+
+.link-btn:hover,
+.nav-link:hover {
+  border-bottom-color: var(--accent);
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 22px;
+}
+
+/* сервисные кнопки внутри динамических страниц */
+
+#pageContainer button:not(.btn-primary):not(.like-btn),
+#modalBody button:not(.like-btn) {
+  padding: 8px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: #fff;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background .15s;
+}
+
+#pageContainer button:not(.btn-primary):not(.like-btn):hover,
+#modalBody button:not(.like-btn):hover {
+  background: var(--accent-soft);
+}
+
+#pageContainer #sortDateBtn,
+#pageContainer #sortLikesBtn {
+  font-weight: 400;
+  color: var(--muted);
+  border-color: var(--line);
+  margin-right: 6px;
+}
+
+#pageContainer #sortDateBtn:hover,
+#pageContainer #sortLikesBtn:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+
+/* ---------- лента ---------- */
+
+#mainFeed {
+  display: block;
+}
+
+.feed__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 130px;
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+.feed__card:hover {
+  border-color: #CFD6D6;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+}
+
+.feed__card h4 {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+
+.feed__card p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.feed__card p strong {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.feed__card small {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.feed__card-placeholder {
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------- ученики ---------- */
+
+.user-card {
+  padding: 12px 14px;
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+
+.user-card:hover {
+  border-color: #CFD6D6;
+  background: var(--fill);
+}
+
+/* ---------- достижения в списках ---------- */
+
+.achievement-item {
+  padding: 13px 15px !important;
+  margin-bottom: 8px;
+  background: #fff;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+.achievement-item:hover {
+  border-color: #CFD6D6 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
+  background: #fff !important;
+}
+
+.achievement-item h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 3px;
+  color: var(--ink) !important;
+}
+
+.achievement-item p {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+}
+
+.achievement-item p strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.achievement-item small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.like-icon {
+  font-size: 14px !important;
+  font-weight: 400 !important;
+}
+
+/* ---------- лайк ---------- */
+
+.like-btn {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+
+.like-btn:hover {
+  opacity: .75;
+}
+
+/* ---------- статистика (форма) ---------- */
+
+.stat-block {
+  padding: 16px;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.stat-block label {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* ---------- модальное окно ---------- */
 
 .modal {
   display: none;
   position: fixed;
+  inset: 0;
   z-index: 1000;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.6);
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: rgba(24, 28, 30, .55);
 }
 
 .modal-content {
-  background: white;
-  margin: 5% auto;
-  padding: 30px;
-  max-width: 700px;
-  border-radius: 12px;
-  max-height: 80%;
-  overflow-y: auto;
   position: relative;
+  max-width: 620px;
+  margin: 4vh auto;
+  padding: 28px 26px 24px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .22);
 }
 
 .modal-close {
   position: absolute;
-  right: 20px;
-  top: 15px;
-  font-size: 2rem;
+  top: 8px;
+  right: 16px;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--muted);
   cursor: pointer;
 }
 
-.achievement-item {
-  border-bottom: 1px solid #eee;
-  padding: 15px 0;
-  cursor: pointer;
+.modal-close:hover {
+  color: var(--ink);
 }
 
-.achievement-item:hover {
-  background: #f9f9f9;
+#modalBody h2 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 8px;
 }
 
-.achievement-item h4 {
-  color: #800020;
+#modalBody h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 16px 0 8px;
 }
 
-.achievement-item small {
-  color: #888;
+/* ---------- низ страницы ---------- */
+
+.footer-actions {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
 
-.like-btn {
-  background: none;
-  border: none;
-  color: #800020;
-  font-size: 1.2rem;
-  cursor: pointer;
+/* ---------- мобильные ---------- */
+
+@media (max-width: 560px) {
+  .site-header {
+    padding: 16px 16px 0;
+  }
+
+  .site-header__rule {
+    margin-left: -16px;
+    margin-right: -16px;
+  }
+
+  .main {
+    padding: 20px 16px 48px;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+
+  #authContainer {
+    padding: 22px 18px;
+  }
+
+  .nav-links {
+    gap: 10px 16px;
+  }
+
+  .modal-content {
+    padding: 24px 18px 20px;
+  }
 }
 
-.like-btn:hover {
-  transform: scale(1.1);
-}
+/* ---------- тёмная тема браузера не ломает карточки ---------- */
 
-.user-card {
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 15px;
-  margin: 10px 0;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.user-card:hover {
-  background: #f5f5f5;
-}
-
-.stat-block {
-  background: #f5f5f5;
-  padding: 20px;
-  border-radius: 8px;
-  margin: 20px 0;
-}
-
-.stat-block select,
-.stat-block input {
-  padding: 8px;
-  margin: 5px;
-  border-radius: 6px;
-  border: 1px solid #ccc;
-}
-
-#pageContainer {
-  display: none;
-  min-height: 70vh;
-  width: 100%;
-  padding: 10px 0;
+@media (prefers-color-scheme: dark) {
+  html {
+    color-scheme: light;
+  }
 }
