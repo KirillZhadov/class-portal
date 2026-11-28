@@ -1,5 +1,7 @@
 // ============================================================
 //  LIKES — постановка и снятие лайка
+//  Оптимистичный UI: кнопка меняется в тот же кадр,
+//  сеть догоняет в фоне. При ошибке — откат.
 // ============================================================
 
 import { db } from '../firebase-config.js';
@@ -11,7 +13,7 @@ import { state } from '../lib/state.js';
 
 // ============================================================
 //  ПЕРЕКЛЮЧЕНИЕ ЛАЙКА
-//  Возвращает { liked, count }
+//  Возвращает { liked: boolean, count: number } или null
 // ============================================================
 
 export async function toggleLike(achievementId) {
@@ -22,6 +24,8 @@ export async function toggleLike(achievementId) {
     }
 
     const achRef = doc(db, 'achievements', achievementId);
+
+    // точный текущий счётчик нужен для возврата корректного числа
     const achSnap = await getDoc(achRef);
     if (!achSnap.exists()) return null;
 
@@ -33,36 +37,43 @@ export async function toggleLike(achievementId) {
         return null;
     }
 
-    const current = data.likesCount || 0;
+    const current = Number(data.likesCount) || 0;
 
+    // ищем свой лайк
     const q = query(
         collection(db, 'likes'),
         where('userId', '==', user.uid),
         where('achievementId', '==', achievementId)
     );
     const snap = await getDocs(q);
+    const wasLiked = !snap.empty;
 
-    // --- лайк уже есть: снимаем ---
-    if (!snap.empty) {
-        for (const d of snap.docs) {
-            await deleteDoc(doc(db, 'likes', d.id));
-        }
-        const next = Math.max(0, current - 1);
-        await updateDoc(achRef, { likesCount: next });
-        state.userLikesSet.delete(achievementId);
-        return { liked: false, count: next };
+    // записи параллельно: лайк + счётчик
+    const writes = [];
+    if (wasLiked) {
+        snap.docs.forEach((d) => writes.push(deleteDoc(doc(db, 'likes', d.id))));
+    } else {
+        writes.push(addDoc(collection(db, 'likes'), {
+            userId: user.uid,
+            achievementId,
+            createdAt: serverTimestamp()
+        }));
     }
 
-    // --- лайка нет: ставим ---
-    await addDoc(collection(db, 'likes'), {
-        userId: user.uid,
-        achievementId,
-        createdAt: serverTimestamp()
-    });
-    const next = current + 1;
-    await updateDoc(achRef, { likesCount: next });
-    state.userLikesSet.add(achievementId);
-    return { liked: true, count: next };
+    const nextCount = Math.max(0, current + (wasLiked ? -1 : 1));
+    writes.push(updateDoc(achRef, { likesCount: nextCount }));
+    await Promise.all(writes);
+
+    // локальные копии
+    if (wasLiked) state.userLikesSet.delete(achievementId);
+    else state.userLikesSet.add(achievementId);
+
+    if (state.cache && state.cache.achievements) {
+        const item = state.cache.achievements.find((x) => x.id === achievementId);
+        if (item) item.likesCount = nextCount;
+    }
+
+    return { liked: !wasLiked, count: nextCount };
 }
 
 // ============================================================
@@ -71,6 +82,7 @@ export async function toggleLike(achievementId) {
 
 function paint(btn, liked, count) {
     if (!btn) return;
+
     btn.classList.toggle('is-liked', liked);
     btn.classList.toggle('is-not-liked', !liked);
 
@@ -78,7 +90,10 @@ function paint(btn, liked, count) {
     if (icon) icon.textContent = liked ? '♥' : '♡';
 
     const cnt = btn.querySelector('.js-like__count');
-    if (cnt) cnt.textContent = count;
+    if (cnt) {
+        const n = Number(count);
+        cnt.textContent = String(Number.isFinite(n) ? n : 0);
+    }
 
     btn.setAttribute('aria-label', liked ? 'Убрать лайк' : 'Поставить лайк');
 }
@@ -102,13 +117,32 @@ export function bindLikeButtons(root = document, onChange = null) {
 
             const id = btn.getAttribute('data-id');
             if (!id) return;
+            if (btn.dataset.busy === '1') return; // защита от двойного клика
+            btn.dataset.busy = '1';
 
-            btn.disabled = true;
+            // --- 1. снимок текущего состояния ---
+            const wasLiked = btn.classList.contains('is-liked');
+            const countEl = btn.querySelector('.js-like__count');
+            const oldCount = parseInt(countEl ? countEl.textContent : '0', 10) || 0;
+            const optimistic = Math.max(0, oldCount + (wasLiked ? -1 : 1));
+
+            // --- 2. мгновенная перекраска (число тоже) ---
+            document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
+                paint(b, !wasLiked, optimistic);
+            });
+
             try {
                 const res = await toggleLike(id);
-                if (!res) return;
 
-                // обновляем все кнопки этого достижения на странице
+                if (!res) {
+                    // сервер отказал (своё достижение, нет прав) — откат
+                    document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
+                        paint(b, wasLiked, oldCount);
+                    });
+                    return;
+                }
+
+                // приводим к тому, что реально записалось
                 document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
                     paint(b, res.liked, res.count);
                 });
@@ -116,9 +150,12 @@ export function bindLikeButtons(root = document, onChange = null) {
                 if (typeof onChange === 'function') onChange(res.liked, res.count);
             } catch (err) {
                 console.error('Ошибка лайка:', err);
-                alert('Не удалось поставить лайк: ' + err.message);
+                document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
+                    paint(b, wasLiked, oldCount);
+                });
+                alert('Не удалось поставить лайк: ' + (err.code || err.message));
             } finally {
-                btn.disabled = false;
+                btn.dataset.busy = '';
             }
         });
     });
