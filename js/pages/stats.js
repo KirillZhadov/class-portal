@@ -1,5 +1,5 @@
 // ============================================================
-//  STATS — статистика для учителя и администрации
+//  STATS — статистика для учителя, администрации и гостя
 //  По умолчанию: свой класс + текущий учебный год
 // ============================================================
 
@@ -19,19 +19,29 @@ let statsPeriod = 'year';   // year | month | quarter | all | custom
 let statsFrom = '';
 let statsTo = '';
 
-// Данные загружаются один раз за сеанс — переключение фильтров работает без сети
+// Данные загружаются один раз за сеанс
 let statsData = null;
 
 // ============================================================
 //  ДОСТУП
 // ============================================================
 
+function isGuest() {
+  const doc = state.currentUserDoc;
+  if (!doc) return false;
+  if (doc.isGuest === true) return true;
+  return Array.isArray(doc.roles) && doc.roles.includes('guest');
+}
+
 function canUseStats() {
   const doc = state.currentUserDoc;
+  if (!doc) return false;
+  if (isGuest()) return true;
   return hasRole(doc, ROLE_TEACHER) || hasRole(doc, ROLE_MANAGER) || hasRole(doc, ROLE_ADMIN);
 }
 
 function isManager() {
+  if (isGuest()) return false;
   return hasRole(state.currentUserDoc, ROLE_MANAGER) || hasRole(state.currentUserDoc, ROLE_ADMIN);
 }
 
@@ -61,11 +71,14 @@ export async function showStatistics(onBack) {
         fetchAllUsers()
       ]);
 
+      const realUsers = users.filter((u) => !u.isDeleted && !u.isGuest);
+
       statsData = {
         achievements,
-        users: users.filter((u) => !u.isDeleted),
-        classList: buildClassList(users),
-        userById: new Map(users.map((u) => [u.uid || u.id, u]))
+        users: realUsers,
+        classList: buildClassList(realUsers),
+        userById: new Map(realUsers.map((u) => [u.uid || u.id, u])),
+        achievementById: new Map(achievements.map((a) => [a.id, a]))
       };
     }
 
@@ -83,8 +96,8 @@ export async function showStatistics(onBack) {
 function renderStatistics(onBack) {
   const { achievements, users, classList, userById } = statsData;
 
-  // класс по умолчанию: свой, у администрации — вся школа
-  const defaultClass = isManager() ? 'all' : (getClassKey(state.currentUserDoc) || 'all');
+  // Класс по умолчанию: свой, у администрации и гостя — вся школа
+  const defaultClass = (isManager() || isGuest()) ? 'all' : (getClassKey(state.currentUserDoc) || 'all');
   const activeClass = statsClass === null ? defaultClass : statsClass;
 
   const period = buildPeriod(statsPeriod, statsFrom, statsTo);
@@ -93,19 +106,17 @@ function renderStatistics(onBack) {
     ? users
     : users.filter((u) => getClassKey(u) === activeClass);
 
-  // ученики выбранного класса для селекта — только роль student
+  // Ученики выбранного класса для селекта — только роль student
   const studentList = classUsers
-    .filter((u) => !u.role || u.role === 'student')
+    .filter((u) => !u.isGuest && (!u.role || u.role === 'student'))
     .slice()
     .sort((a, b) => studentName(a).localeCompare(studentName(b), 'ru'));
 
-  // если выбранный ученик больше не в этом классе — сбрасываем
   const activeStudent = studentList.some((u) => (u.uid || u.id) === statsStudent)
     ? statsStudent
     : '';
   if (activeStudent !== statsStudent) statsStudent = activeStudent;
 
-  // выборка по классу и ученику
   const scopeUsers = activeStudent
     ? classUsers.filter((u) => (u.uid || u.id) === activeStudent)
     : classUsers;
@@ -135,7 +146,7 @@ function renderStatistics(onBack) {
         <label class="stats-filter">
           <span>Класс</span>
           <select id="statsClassSelect" class="field">
-            ${isManager() ? `<option value="all" ${activeClass === 'all' ? 'selected' : ''}>Вся школа</option>` : ''}
+            ${(isManager() || isGuest()) ? `<option value="all" ${activeClass === 'all' ? 'selected' : ''}>Вся школа</option>` : ''}
             ${classList.map((c) => `<option value="${escapeHtml(c.key)}" ${c.key === activeClass ? 'selected' : ''}>${escapeHtml(formatClassName(c.key))} (${classSizes.get(c.key) || 0})</option>`).join('')}
           </select>
         </label>
@@ -236,12 +247,12 @@ function renderStatistics(onBack) {
 
   $id('statsClassSelect')?.addEventListener('change', (e) => {
     statsClass = e.target.value;
-    statsStudent = '';          // сменили класс — ученик сбрасывается
+    statsStudent = '';
     renderStatistics(onBack);
   });
 
   $id('statsStudentSelect')?.addEventListener('change', (e) => {
-    statsStudent = e.target.value;   // период НЕ трогаем
+    statsStudent = e.target.value;
     renderStatistics(onBack);
   });
 
@@ -269,13 +280,10 @@ function studentName(u) {
   return u.fullName || [u.lastName, u.firstName].filter(Boolean).join(' ') || u.firstName || 'Без имени';
 }
 
-// ============================================================
-//  СПИСОК КЛАССОВ (без отдельного запроса)
-// ============================================================
-
 function buildClassList(users) {
   const map = new Map();
   users.forEach((u) => {
+    if (u.isGuest) return;
     const key = getClassKey(u);
     if (!key) return;
     map.set(key, (map.get(key) || 0) + 1);
