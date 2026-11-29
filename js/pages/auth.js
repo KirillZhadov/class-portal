@@ -11,11 +11,11 @@ import {
     signInAnonymously
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-auth.js';
 import {
-    collection, addDoc, query, where, getDocs, serverTimestamp
+    collection, addDoc, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js';
 
 import {
-    $id, escapeHtml, validateRussianLetter,
+    $id, validateRussianLetter,
     getClassDisplayWithQuotes, calcAge, ROLE_STUDENT
 } from '../lib/utils.js';
 import { state, resetState, setUserLikesFull } from '../lib/state.js';
@@ -24,26 +24,20 @@ import { showAuthScreen, showAppScreen, showMainContent } from '../ui/layout.js'
 
 // ============================================================
 //  ГОСТЕВОЙ РЕЖИМ
+//  GitHub Pages вырезает ?guest=1 при редиректе на /class-portal/,
+//  поэтому поддерживаем и хэш: /class-portal/#guest
 // ============================================================
 
 export function isGuestLink() {
-    return new URLSearchParams(location.search).get('guest') === '1';
+    const params = new URLSearchParams(location.search);
+    return params.get('guest') === '1' || location.hash === '#guest';
 }
 
-// Флаг: гостевая сессия открыта именно по ссылке в этой вкладке
 function markGuestSession(on) {
     try {
         if (on) sessionStorage.setItem('guestSession', '1');
         else sessionStorage.removeItem('guestSession');
-    } catch (e) { /* приватный режим */ }
-}
-
-function hasGuestSession() {
-    try {
-        return sessionStorage.getItem('guestSession') === '1';
-    } catch (e) {
-        return false;
-    }
+    } catch (e) { /* приватный режим браузера */ }
 }
 
 async function ensureGuestDoc(user) {
@@ -123,9 +117,10 @@ async function handleLogin() {
 
     setBusy(btn, true, 'Вход...');
     try {
-        await signInWithEmailAndPassword(auth, email, password);
         markGuestSession(false);
-        $id('loginPassword').value = '';
+        await signInWithEmailAndPassword(auth, email, password);
+        const passField = $id('loginPassword');
+        if (passField) passField.value = '';
     } catch (e) {
         alert(explainAuthError(e));
     } finally {
@@ -222,7 +217,7 @@ export function initAuthState(onLoggedIn) {
     onAuthStateChanged(auth, async (user) => {
 
         // Анонимная сессия осталась от прошлого гостевого захода,
-        // а сейчас открыт обычный адрес — выходим один раз
+        // а сейчас открыт обычный адрес — выходим из гостя.
         if (user && user.isAnonymous && !isGuestLink()) {
             if (guestBusy) return;
             guestBusy = true;
@@ -238,7 +233,7 @@ export function initAuthState(onLoggedIn) {
         }
 
         if (!user) {
-            // ссылка ?guest=1 — входим гостем
+            // Гостевая ссылка — тихо входим анонимно
             if (isGuestLink()) {
                 if (guestBusy) return;
                 guestBusy = true;
@@ -255,6 +250,7 @@ export function initAuthState(onLoggedIn) {
                 }
                 return;
             }
+
             markGuestSession(false);
             resetState();
             showAuthScreen();
@@ -265,12 +261,18 @@ export function initAuthState(onLoggedIn) {
         showAppScreen();
 
         try {
-            const isAnon = user.isAnonymous || !!user.providerData.find((p) => p.providerId === 'anonymous');
+            const isAnon = user.isAnonymous
+                || !!user.providerData.find((p) => p.providerId === 'anonymous');
+
             let userDoc = await fetchUserDoc(user.uid);
 
             if (isAnon) {
                 userDoc = await ensureGuestDoc(user);
                 markGuestSession(true);
+                if (!userDoc.isGuest) userDoc.isGuest = true;
+                if (!Array.isArray(userDoc.roles) || !userDoc.roles.length) {
+                    userDoc.roles = ['guest'];
+                }
             }
 
             state.currentUserDoc = userDoc;
@@ -286,7 +288,7 @@ export function initAuthState(onLoggedIn) {
             }
         } catch (e) {
             console.error('Ошибка загрузки профиля:', e);
-            alert('Не удалось загрузить профиль: ' + e.message);
+            applyRoleUi({ isGuest: true, roles: ['guest'] });
             showMainContent();
         }
     });
@@ -317,13 +319,16 @@ function explainAuthError(e) {
 
 // ============================================================
 //  ВИДИМОСТЬ ПО РОЛИ
+//  Гость: нет «Мой профиль» и «Выйти», статистика доступна
 // ============================================================
 
 export function applyRoleUi(userDoc = state.currentUserDoc) {
     if (!userDoc) return;
 
     const roles = Array.isArray(userDoc.roles) ? userDoc.roles : [];
-    const isGuest = userDoc.isGuest === true || roles.includes('guest');
+    const isGuest = userDoc.isGuest === true
+        || roles.includes('guest')
+        || state.currentUser?.isAnonymous === true;
 
     const profileLink = $id('showProfileLink');
     if (profileLink) profileLink.style.display = isGuest ? 'none' : '';
@@ -333,7 +338,10 @@ export function applyRoleUi(userDoc = state.currentUserDoc) {
 
     const statsLink = $id('showStatisticsLink');
     if (statsLink) {
-        const canStat = isGuest || roles.includes('teacher') || roles.includes('manager') || roles.includes('admin');
+        const canStat = isGuest
+            || roles.includes('teacher')
+            || roles.includes('manager')
+            || roles.includes('admin');
         statsLink.style.display = canStat ? '' : 'none';
     }
 
