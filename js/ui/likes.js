@@ -5,9 +5,36 @@
 import { db } from '../firebase-config.js';
 import {
     collection, addDoc, getDocs, query, where, deleteDoc,
-    doc, updateDoc, serverTimestamp, increment
+    doc, getDoc, updateDoc, serverTimestamp, increment
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js';
 import { state } from '../lib/state.js';
+
+// ============================================================
+//  АВТОР ДОСТИЖЕНИЯ — из кэша, без ожидания сети
+// ============================================================
+
+function getAuthorFromCache(achievementId) {
+    const cached = (state.cache && state.cache.achievements) || [];
+    const item = cached.find((x) => x.id === achievementId);
+    return item ? item.userId : null;
+}
+
+async function getAuthor(achievementId) {
+    const fromCache = getAuthorFromCache(achievementId);
+    if (fromCache) return fromCache;
+
+    // локальная копия Firestore отвечает мгновенно, если кэш прогрет
+    try {
+        const snap = await getDoc(doc(db, 'achievements', achievementId));
+        return snap.exists() ? snap.data().userId : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// ============================================================
+//  СИНХРОНИЗАЦИЯ С БАЗОЙ
+// ============================================================
 
 function syncLike(achievementId, liked, delta) {
     const user = state.currentUser;
@@ -45,10 +72,20 @@ function syncLike(achievementId, liked, delta) {
     });
 }
 
-export function toggleLike(achievementId) {
+// ============================================================
+//  ПЕРЕКЛЮЧЕНИЕ
+// ============================================================
+
+export async function toggleLike(achievementId) {
     const user = state.currentUser;
     if (!user) {
         alert('Войдите, чтобы ставить лайки');
+        return null;
+    }
+
+    const authorId = await getAuthor(achievementId);
+    if (authorId && authorId === user.uid) {
+        alert('Нельзя ставить лайк на своё достижение');
         return null;
     }
 
@@ -71,6 +108,10 @@ export function toggleLike(achievementId) {
     return { liked, count };
 }
 
+// ============================================================
+//  ПЕРЕРИСОВКА
+// ============================================================
+
 function paint(btn, liked, count) {
     if (!btn) return;
 
@@ -88,6 +129,10 @@ function paint(btn, liked, count) {
     btn.setAttribute('aria-label', liked ? 'Убрать лайк' : 'Поставить лайк');
 }
 
+// ============================================================
+//  ПРИВЯЗКА КНОПОК
+// ============================================================
+
 export function bindLikeButtons(root = document, onChange = null) {
     const scope = root || document;
 
@@ -95,36 +140,44 @@ export function bindLikeButtons(root = document, onChange = null) {
         if (btn.dataset.likeBound === '1') return;
         btn.dataset.likeBound = '1';
 
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             e.preventDefault();
 
             const id = btn.getAttribute('data-id');
             if (!id) return;
+            if (btn.dataset.busy === '1') return;
+            btn.dataset.busy = '1';
 
             const wasLiked = btn.classList.contains('is-liked');
             const countEl = btn.querySelector('.js-like__count');
             const oldCount = parseInt(countEl ? countEl.textContent : '0', 10) || 0;
             const nextCount = Math.max(0, oldCount + (wasLiked ? -1 : 1));
 
+            // мгновенная перекраска
             document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
                 paint(b, !wasLiked, nextCount);
             });
 
-            const res = toggleLike(id);
+            try {
+                const res = await toggleLike(id);
 
-            if (!res) {
+                if (!res) {
+                    // отказано — откат
+                    document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
+                        paint(b, wasLiked, oldCount);
+                    });
+                    return;
+                }
+
                 document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
-                    paint(b, wasLiked, oldCount);
+                    paint(b, res.liked, res.count || nextCount);
                 });
-                return;
+
+                if (typeof onChange === 'function') onChange(res.liked, res.count || nextCount);
+            } finally {
+                btn.dataset.busy = '';
             }
-
-            document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
-                paint(b, res.liked, res.count || nextCount);
-            });
-
-            if (typeof onChange === 'function') onChange(res.liked, res.count || nextCount);
         });
     });
 }
