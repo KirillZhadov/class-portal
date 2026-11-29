@@ -1358,3 +1358,46 @@ textarea {
   text-align: right;
   color: var(--muted);
 }
+
+/* ============================================================
+   ДЕСКТОП — вертикальное выравнивание и воздух по бокам
+   Мобильная вёрстка не затрагивается (только от 720px)
+   ============================================================ */
+
+@media (min-width: 720px) {
+  html,
+  body {
+    min-height: 100%;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .site-header {
+    width: 100%;
+    flex-shrink: 0;
+  }
+
+  .main {
+    width: 100%;
+    /* мягкое центрирование по вертикали: сверху чуть меньше, снизу больше */
+    margin-top: clamp(24px, 8vh, 88px);
+    margin-bottom: auto;
+    padding-top: 0;
+  }
+
+  /* чуть больше воздуха в колонке на большом экране */
+  .main,
+  .site-header {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  /* логотип и линия — по той же ширине, что и контент */
+  .site-header__rule {
+    margin-left: -24px;
+    margin-right: -24px;
+  }
+}
