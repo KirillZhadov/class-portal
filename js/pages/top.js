@@ -5,7 +5,7 @@
 import { escapeHtml, plural } from '../lib/utils.js';
 import { formatCategoryPath } from '../config/categories.js';
 import { state } from '../lib/state.js';
-import { fetchAchievements, fetchAuthor } from '../lib/api.js';
+import { fetchAchievements, fetchAuthors } from '../lib/api.js';
 import { showPage, backToMainButtonHtml, bindBackToMain, showLoadingState } from '../ui/layout.js';
 import { showAchievement } from '../ui/modal.js';
 import { likeButtonHtml } from '../ui/card.js';
@@ -41,10 +41,8 @@ export async function showTop(onBack) {
       return;
     }
 
-    const authors = {};
-    await Promise.all(top.map(async (a) => {
-      if (!authors[a.userId]) authors[a.userId] = await fetchAuthor(a.userId);
-    }));
+    // один пакетный запрос на всех авторов вместо 10 параллельных поисков
+    const authors = await fetchAuthors(top.map((a) => a.userId));
 
     showPage(`
       <h2 class="page-title">Топ достижений</h2>
@@ -59,7 +57,8 @@ export async function showTop(onBack) {
 
     // клик по карточке — открыть
     document.querySelectorAll('.top-item').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('.js-like')) return;
         showAchievement(el.getAttribute('data-id'), () => showTop(onBack));
       });
     });

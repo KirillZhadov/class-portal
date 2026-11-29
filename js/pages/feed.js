@@ -4,7 +4,7 @@
 
 import { $id, escapeHtml } from '../lib/utils.js';
 import { state } from '../lib/state.js';
-import { fetchAchievements, fetchAuthor, fetchUserLikes } from '../lib/api.js';
+import { fetchAchievements, fetchAuthors, fetchUserLikes } from '../lib/api.js';
 import { showAchievement } from '../ui/modal.js';
 
 // ============================================================
@@ -41,13 +41,8 @@ export async function loadNewAchievement() {
             return;
         }
 
-        // подтягиваем авторов
-        const authorMap = {};
-        await Promise.all(fresh.map(async (a) => {
-            if (!authorMap[a.userId]) {
-                authorMap[a.userId] = await fetchAuthor(a.userId);
-            }
-        }));
+        // один пакетный запрос на всех авторов вместо параллельных поисков
+        const authorMap = await fetchAuthors(fresh.map((a) => a.userId));
 
         card.classList.add('feed__card--list');
         card.innerHTML = fresh.map((a) => {
