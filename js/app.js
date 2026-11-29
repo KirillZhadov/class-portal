@@ -4,7 +4,7 @@
 // ============================================================
 
 import { state } from './lib/state.js';
-import { showMainContent } from './ui/layout.js';
+import { showMainContent, showGuestDenied } from './ui/layout.js';
 import { initModalBackdrop, closeModal } from './ui/modal.js';
 import { initAuthForms, initAuthState, applyRoleUi } from './pages/auth.js';
 import { loadNewAchievement, bindFeedLinks } from './pages/feed.js';
@@ -30,6 +30,17 @@ window.__onAchievementEdited = () => {
 };
 
 // ============================================================
+//  ГОСТЕВОЙ РЕЖИМ
+// ============================================================
+
+function isGuest() {
+  const doc = state.currentUserDoc;
+  if (!doc) return false;
+  if (doc.isGuest === true) return true;
+  return Array.isArray(doc.roles) && doc.roles.includes('guest');
+}
+
+// ============================================================
 //  НАВИГАЦИЯ ПО ССЫЛКАМ
 // ============================================================
 
@@ -37,11 +48,19 @@ function bindNav() {
   bindFeedLinks({
     profile: () => {
       if (!state.currentUser) return;
+      // гостю «Мой профиль» недоступен
+      if (isGuest()) {
+        showGuestDenied();
+        return;
+      }
       showProfile(state.currentUser.uid, backToMain);
     },
     students: () => showStudents(backToMain),
     top: () => showTop(backToMain),
-    statistics: () => showStatistics(backToMain)
+    statistics: () => {
+      // статистика доступна всем, включая гостя
+      showStatistics(backToMain);
+    }
   });
 }
 

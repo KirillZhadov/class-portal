@@ -1,5 +1,5 @@
 // ============================================================
-//  AUTH — вход, регистрация, выход
+//  AUTH — вход, регистрация, выход, гостевой режим
 // ============================================================
 
 import { auth, db } from '../firebase-config.js';
@@ -7,7 +7,8 @@ import {
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
     onAuthStateChanged,
-    signOut
+    signOut,
+    signInAnonymously
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-auth.js';
 import {
     collection, addDoc, query, where, getDocs, serverTimestamp
@@ -20,6 +21,38 @@ import {
 import { state, resetState } from '../lib/state.js';
 import { fetchUserDoc, fetchUserLikes } from '../lib/api.js';
 import { showAuthScreen, showAppScreen, showMainContent } from '../ui/layout.js';
+
+// ============================================================
+//  ГОСТЕВОЙ РЕЖИМ
+// ============================================================
+
+export function isGuestLink() {
+    return new URLSearchParams(location.search).get('guest') === '1';
+}
+
+// Документ гостя: создаётся один раз при первом входе по ссылке
+async function ensureGuestDoc(user) {
+    const existing = await fetchUserDoc(user.uid);
+    if (existing) return existing;
+
+    const shortId = user.uid.slice(-4).toUpperCase();
+    const data = {
+        uid: user.uid,
+        firstName: 'Гость',
+        lastName: `№${shortId}`,
+        fullName: `Гость №${shortId}`,
+        email: '',
+        classNumber: null,
+        classLetter: '',
+        classDisplay: '',
+        roles: ['guest'],
+        isGuest: true,
+        isDeleted: false,
+        createdAt: serverTimestamp()
+    };
+    const ref = await addDoc(collection(db, 'users'), data);
+    return { id: ref.id, ...data };
+}
 
 // ============================================================
 //  ПЕРЕКЛЮЧЕНИЕ ФОРМ
@@ -47,7 +80,6 @@ export function initAuthForms() {
         });
     }
 
-    // Enter в поле пароля = нажать «Войти»
     $id('loginPassword')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') $id('loginBtn')?.click();
     });
@@ -166,12 +198,19 @@ async function handleLogout() {
 //  СОСТОЯНИЕ ВХОДА
 // ============================================================
 
-/**
- * @param {Function} onLoggedIn  вызывается после входа (загрузить ленту)
- */
 export function initAuthState(onLoggedIn) {
     onAuthStateChanged(auth, async (user) => {
         if (!user) {
+            // ссылка ?guest=1 — тихо входим гостем
+            if (isGuestLink()) {
+                try {
+                    await signInAnonymously(auth);
+                    return;
+                } catch (e) {
+                    console.error('Гостевой вход не удался:', e);
+                    alert('Гостевой режим недоступен. Попросите организатора открыть ссылку заново.');
+                }
+            }
             resetState();
             showAuthScreen();
             return;
@@ -181,14 +220,22 @@ export function initAuthState(onLoggedIn) {
         showAppScreen();
 
         try {
-            const userDoc = await fetchUserDoc(user.uid);
+            const isAnon = user.isAnonymous || !!user.providerData.find(p => p.providerId === 'anonymous');
+            let userDoc = await fetchUserDoc(user.uid);
+
+            if (isAnon) {
+                userDoc = await ensureGuestDoc(user);
+            }
+
             state.currentUserDoc = userDoc;
 
-            // Загружаем лайки один раз при входе
             const likes = await fetchUserLikes(user.uid);
             state.userLikesSet = new Set(likes.ids);
+            state.userLikesDoc = likes.docByAchievement || {};
 
+            applyRoleUi(userDoc);
             showMainContent();
+
             if (typeof onLoggedIn === 'function') {
                 await onLoggedIn(userDoc);
             }
@@ -210,7 +257,6 @@ function setBusy(btn, busy, label) {
     btn.textContent = label;
 }
 
-// Понятные ошибки Firebase вместо технических
 function explainAuthError(e) {
     const code = e && e.code ? e.code : '';
     if (code.includes('email-already-in-use')) return 'На этот email уже зарегистрирован аккаунт';
@@ -223,11 +269,43 @@ function explainAuthError(e) {
     return 'Ошибка: ' + (e.message || 'неизвестная');
 }
 
-// Показать/скрыть ссылку статистики в зависимости от роли
-export function applyRoleUi() {
+// ============================================================
+//  ВИДИМОСТЬ ПО РОЛИ
+//  Гость: нет «Мой профиль» и «Выйти», статистика доступна
+// ============================================================
+
+export function applyRoleUi(userDoc = state.currentUserDoc) {
+    if (!userDoc) return;
+
+    const roles = Array.isArray(userDoc.roles) ? userDoc.roles : [];
+    const isGuest = userDoc.isGuest === true || roles.includes('guest');
+
+    const profileLink = $id('showProfileLink');
+    if (profileLink) profileLink.style.display = isGuest ? 'none' : '';
+
+    const logoutBtn = $id('logoutBtn');
+    if (logoutBtn) logoutBtn.style.display = isGuest ? 'none' : '';
+
     const statsLink = $id('showStatisticsLink');
-    if (!statsLink || !state.currentUserDoc) return;
-    const roles = state.currentUserDoc.roles || [];
-    const canStat = roles.includes('teacher') || roles.includes('manager') || roles.includes('admin');
-    statsLink.style.display = canStat ? '' : 'none';
+    if (statsLink) {
+        const canStat = isGuest || roles.includes('teacher') || roles.includes('manager') || roles.includes('admin');
+        statsLink.style.display = canStat ? '' : 'none';
+    }
+
+    // плашка «Гостевой режим» вместо кнопки выхода
+    const footer = document.querySelector('.footer-actions');
+    if (footer) {
+        let note = $id('guestNote');
+        if (isGuest) {
+            if (!note) {
+                note = document.createElement('p');
+                note.id = 'guestNote';
+                note.className = 'page-sub';
+                footer.appendChild(note);
+            }
+            note.textContent = 'Гостевой режим: можно смотреть достижения и ставить лайки.';
+        } else if (note) {
+            note.remove();
+        }
+    }
 }

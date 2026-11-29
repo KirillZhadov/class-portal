@@ -15,6 +15,9 @@ export const state = {
     // Лайки текущего пользователя: Set из id достижений
     userLikesSet: new Set(),
 
+    // id документа лайка по achievementId — нужен для снятия лайка
+    userLikesDoc: {},
+
     // Кеш загруженных данных
     cache: {
         achievements: null,     // массив достижений
@@ -47,6 +50,7 @@ export function resetState() {
     state.currentViewType = null;
     state.currentViewUid = null;
     state.userLikesSet = new Set();
+    state.userLikesDoc = {};
     clearCache();
     clearAuthorCache();
 }
@@ -77,4 +81,18 @@ export function hasLiked(achievementId) {
 
 export function setUserLikes(ids) {
     state.userLikesSet = new Set(ids || []);
+}
+
+// Лайки вместе с id документов — вызывать после fetchUserLikes
+export function setUserLikesFull(result) {
+    state.userLikesSet = new Set(result?.ids || []);
+    state.userLikesDoc = result?.docByAchievement || {};
+}
+
+// Гость: роль guest или флаг isGuest
+export function isGuest() {
+    const doc = state.currentUserDoc;
+    if (!doc) return false;
+    if (doc.isGuest === true) return true;
+    return Array.isArray(doc.roles) && doc.roles.includes('guest');
 }
