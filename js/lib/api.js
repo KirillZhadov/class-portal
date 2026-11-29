@@ -7,7 +7,7 @@ import { db } from '../firebase-config.js';
 import {
     collection, addDoc, getDocs, query, where,
     updateDoc, doc, getDoc, serverTimestamp,
-    increment, deleteField
+    increment, documentId
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js';
 
 import { state, authorCache, clearCache } from './state.js';
@@ -17,15 +17,25 @@ import { getClassDisplayWithQuotes, getClassKey, calcAge } from './utils.js';
 // 1. ПОЛЬЗОВАТЕЛИ
 // ============================================================
 
-// Документ текущего пользователя по uid
+// Документ пользователя: сначала прямой getDoc по uid, потом поиск по полю
 export async function fetchUserDoc(uid) {
+    if (!uid) return null;
+
+    // быстрый путь: документ лежит с id === uid
+    try {
+        const direct = await getDoc(doc(db, 'users', uid));
+        if (direct.exists()) return { id: direct.id, ...direct.data() };
+    } catch (e) {
+        /* пробуем дальше */
+    }
+
+    // второй путь: id документа не совпадает с uid
     const q = query(collection(db, 'users'), where('uid', '==', uid));
     const snap = await getDocs(q);
     if (snap.empty) return null;
     return { id: snap.docs[0].id, ...snap.docs[0].data() };
 }
 
-// Все пользователи (для списка учеников и статистики)
 export async function fetchAllUsers(useCache = true) {
     if (useCache && state.cache.users) return state.cache.users;
     const snap = await getDocs(collection(db, 'users'));
@@ -34,14 +44,12 @@ export async function fetchAllUsers(useCache = true) {
     return users;
 }
 
-// Пользователи одного класса: fetchUsersByClass('7В')
 export async function fetchUsersByClass(classKey) {
     const users = await fetchAllUsers();
     if (!classKey || classKey === 'all') return users;
     return users.filter((u) => getClassKey(u) === classKey);
 }
 
-// Список классов школы: [{ key: '7В', count: 12 }, ...]
 export async function fetchClassList() {
     const users = await fetchAllUsers();
     const map = new Map();
@@ -60,7 +68,6 @@ export async function fetchClassList() {
     });
 }
 
-// Обновление профиля (имя, фамилия, класс, дата рождения)
 export async function updateUserProfile(uid, data) {
     const userDoc = await fetchUserDoc(uid);
     if (!userDoc) throw new Error('Пользователь не найден');
@@ -84,7 +91,6 @@ export async function updateUserProfile(uid, data) {
     return payload;
 }
 
-// Удаление аккаунта из Firestore (запись помечается удалённой)
 export async function deleteUserAccount(uid) {
     const userDoc = await fetchUserDoc(uid);
     if (!userDoc) throw new Error('Пользователь не найден');
@@ -99,7 +105,6 @@ export async function deleteUserAccount(uid) {
 // 2. ДОСТИЖЕНИЯ
 // ============================================================
 
-// Все неудалённые достижения
 export async function fetchAchievements(useCache = true) {
     if (useCache && state.cache.achievements) return state.cache.achievements;
     const q = query(collection(db, 'achievements'), where('isDeleted', '==', false));
@@ -109,20 +114,31 @@ export async function fetchAchievements(useCache = true) {
     return list;
 }
 
-// Достижения одного пользователя
+// Достижения одного пользователя: свой запрос вместо фильтра по всей школе
 export async function fetchUserAchievements(uid) {
-    const all = await fetchAchievements();
-    return all.filter((a) => a.userId === uid);
+    if (!uid) return [];
+
+    const cached = state.cache.achievements;
+    if (cached) {
+        const mine = cached.filter((a) => a.userId === uid);
+        if (mine.length) return mine;
+    }
+
+    const q = query(
+        collection(db, 'achievements'),
+        where('userId', '==', uid),
+        where('isDeleted', '==', false)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-// Одно достижение по id
 export async function fetchAchievement(id) {
     const snap = await getDoc(doc(db, 'achievements', id));
     if (!snap.exists()) return null;
     return { id: snap.id, ...snap.data() };
 }
 
-// Добавление достижения
 export async function addAchievement(title, category, description) {
     if (!state.currentUser) throw new Error('Нет авторизации');
     const data = {
@@ -139,7 +155,6 @@ export async function addAchievement(title, category, description) {
     return ref.id;
 }
 
-// Редактирование
 export async function editAchievement(id, title, category, description) {
     await updateDoc(doc(db, 'achievements', id), {
         title: title.trim(),
@@ -150,7 +165,6 @@ export async function editAchievement(id, title, category, description) {
     clearCache();
 }
 
-// Мягкое удаление
 export async function deleteAchievement(id) {
     await updateDoc(doc(db, 'achievements', id), {
         isDeleted: true,
@@ -163,20 +177,19 @@ export async function deleteAchievement(id) {
 // 3. ЛАЙКИ
 // ============================================================
 
-// Какие достижения лайкнул пользователь
 export async function fetchUserLikes(uid) {
     const q = query(collection(db, 'likes'), where('userId', '==', uid));
     const snap = await getDocs(q);
     const result = { ids: [], docByAchievement: {} };
     snap.docs.forEach((d) => {
         const data = d.data();
+        if (data.isDeleted) return;
         result.ids.push(data.achievementId);
         result.docByAchievement[data.achievementId] = d.id;
     });
     return result;
 }
 
-// Поставить или снять лайк
 export async function toggleLike(achievementId, liked, likeDocId) {
     if (!state.currentUser) throw new Error('Нет авторизации');
 
@@ -204,18 +217,72 @@ export async function toggleLike(achievementId, liked, likeDocId) {
 
 // ============================================================
 // 4. АВТОРЫ (кеш имён)
+//  Один запрос на всех авторов вместо N запросов подряд
 // ============================================================
 
+const EMPTY_AUTHOR = { name: 'Неизвестно', classDisplay: '', classKey: '' };
+
+export async function fetchAuthors(userIds) {
+    const ids = Array.from(new Set(userIds.filter(Boolean)));
+    if (!ids.length) return {};
+
+    const result = {};
+    const missing = [];
+
+    ids.forEach((id) => {
+        if (authorCache[id]) result[id] = authorCache[id];
+        else missing.push(id);
+    });
+
+    if (!missing.length) return result;
+
+    // документы с id === uid — читаем пачкой по documentId
+    try {
+        const q = query(collection(db, 'users'), where(documentId(), 'in', missing.slice(0, 30)));
+        const snap = await getDocs(q);
+        snap.docs.forEach((d) => {
+            const user = d.data();
+            const info = {
+                name: user.fullName || user.firstName || 'Неизвестно',
+                classDisplay: user.classLetter ? getClassDisplayWithQuotes(user) : (user.classDisplay || ''),
+                classKey: getClassKey(user)
+            };
+            authorCache[idFromDoc(d, user)] = info;
+            if (user.uid) authorCache[user.uid] = info;
+            result[d.id] = info;
+            if (user.uid) result[user.uid] = info;
+        });
+    } catch (e) {
+        console.warn('Пакетная загрузка авторов не удалась:', e.message);
+    }
+
+    // остальные — по одному, с кешем
+    const stillMissing = ids.filter((id) => !result[id] && !authorCache[id]);
+    await Promise.all(stillMissing.map(async (id) => {
+        const info = await fetchAuthor(id);
+        result[id] = info;
+    }));
+
+    ids.forEach((id) => {
+        if (!result[id]) result[id] = authorCache[id] || EMPTY_AUTHOR;
+    });
+
+    return result;
+}
+
+function idFromDoc(d, data) {
+    return data.uid || d.id;
+}
+
 export async function fetchAuthor(userId) {
-    if (!userId) return { name: 'Неизвестно', classDisplay: '', classKey: '' };
+    if (!userId) return EMPTY_AUTHOR;
     if (authorCache[userId]) return authorCache[userId];
 
-    const empty = { name: 'Неизвестно', classDisplay: '', classKey: '' };
     try {
         const user = await fetchUserDoc(userId);
         if (!user) {
-            authorCache[userId] = empty;
-            return empty;
+            authorCache[userId] = EMPTY_AUTHOR;
+            return EMPTY_AUTHOR;
         }
         authorCache[userId] = {
             name: user.fullName || user.firstName || 'Неизвестно',
@@ -225,8 +292,8 @@ export async function fetchAuthor(userId) {
         return authorCache[userId];
     } catch (e) {
         console.error('Ошибка загрузки автора:', e);
-        authorCache[userId] = empty;
-        return empty;
+        authorCache[userId] = EMPTY_AUTHOR;
+        return EMPTY_AUTHOR;
     }
 }
 
@@ -239,7 +306,6 @@ export async function fetchAuthorName(userId) {
 // 5. ПРОСМОТРЫ
 // ============================================================
 
-// Пометить достижение просмотренным текущим пользователем
 export async function markAsViewed(achievementId) {
     if (!state.currentUser) return;
     try {
