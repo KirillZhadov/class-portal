@@ -41,7 +41,6 @@ export async function showTop(onBack) {
       return;
     }
 
-    // один пакетный запрос на всех авторов вместо 10 параллельных поисков
     const authors = await fetchAuthors(top.map((a) => a.userId));
 
     showPage(`
@@ -55,7 +54,6 @@ export async function showTop(onBack) {
 
     bindBackToMain(onBack || (() => window.__showMain && window.__showMain()));
 
-    // клик по карточке — открыть
     document.querySelectorAll('.top-item').forEach((el) => {
       el.addEventListener('click', (e) => {
         if (e.target.closest('.js-like')) return;
@@ -63,7 +61,6 @@ export async function showTop(onBack) {
       });
     });
 
-    // клик по сердечку — лайк
     bindLikeButtons(document.getElementById('topList'));
   } catch (e) {
     console.error('Ошибка топа:', e);

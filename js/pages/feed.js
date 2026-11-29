@@ -7,10 +7,6 @@ import { state } from '../lib/state.js';
 import { fetchAchievements, fetchAuthors, fetchUserLikes } from '../lib/api.js';
 import { showAchievement } from '../ui/modal.js';
 
-// ============================================================
-//  ЗАГРУЗКА
-// ============================================================
-
 export async function loadNewAchievement() {
     const card = $id('newAchievementCard');
     if (!card) return;
@@ -22,7 +18,6 @@ export async function loadNewAchievement() {
         const now = new Date();
         const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-        // берём достижения за последнюю неделю, свежие сверху
         const fresh = all
             .filter((a) => {
                 const d = a.createdAt && typeof a.createdAt.toDate === 'function'
@@ -41,7 +36,6 @@ export async function loadNewAchievement() {
             return;
         }
 
-        // один пакетный запрос на всех авторов вместо параллельных поисков
         const authorMap = await fetchAuthors(fresh.map((a) => a.userId));
 
         card.classList.add('feed__card--list');
@@ -65,10 +59,6 @@ export async function loadNewAchievement() {
     }
 }
 
-// ============================================================
-//  КЛИК ПО КАРТОЧКЕ
-// ============================================================
-
 function bindOpenHandlers(container) {
     container.querySelectorAll('.js-open-achievement').forEach((el) => {
         el.addEventListener('click', () => {
@@ -77,10 +67,6 @@ function bindOpenHandlers(container) {
         });
     });
 }
-
-// ============================================================
-//  ССЫЛКИ ПОД ЛЕНТОЙ
-// ============================================================
 
 /**
  * @param {Object} handlers { profile, students, top, statistics }
@@ -102,10 +88,6 @@ export function bindFeedLinks(handlers = {}) {
         });
     });
 }
-
-// ============================================================
-//  ОБНОВЛЕНИЕ ЛАЙКОВ ПОСЛЕ ВХОДА
-// ============================================================
 
 export async function refreshUserLikes() {
     if (!state.currentUser) return;
