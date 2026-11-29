@@ -14,6 +14,7 @@ import { showPage, backToMainButtonHtml, bindBackToMain, showLoadingState } from
 
 // Выбранные фильтры (живут между перерисовками)
 let statsClass = null;      // null → взять класс по умолчанию
+let statsStudent = '';      // '' → все ученики класса
 let statsPeriod = 'year';   // year | month | quarter | all | custom
 let statsFrom = '';
 let statsTo = '';
@@ -92,7 +93,24 @@ function renderStatistics(onBack) {
     ? users
     : users.filter((u) => getClassKey(u) === activeClass);
 
-  const uidSet = new Set(classUsers.map((u) => u.uid || u.id));
+  // ученики выбранного класса для селекта — только роль student
+  const studentList = classUsers
+    .filter((u) => !u.role || u.role === 'student')
+    .slice()
+    .sort((a, b) => studentName(a).localeCompare(studentName(b), 'ru'));
+
+  // если выбранный ученик больше не в этом классе — сбрасываем
+  const activeStudent = studentList.some((u) => (u.uid || u.id) === statsStudent)
+    ? statsStudent
+    : '';
+  if (activeStudent !== statsStudent) statsStudent = activeStudent;
+
+  // выборка по классу и ученику
+  const scopeUsers = activeStudent
+    ? classUsers.filter((u) => (u.uid || u.id) === activeStudent)
+    : classUsers;
+
+  const uidSet = new Set(scopeUsers.map((u) => (u.uid || u.id)));
 
   const filtered = achievements.filter((a) => {
     if (!uidSet.has(a.userId)) return false;
@@ -105,9 +123,13 @@ function renderStatistics(onBack) {
   const byCategory = countByCategory(filtered);
   const byMonth = countByMonth(filtered, period);
 
+  const subtitleStudent = activeStudent
+    ? ' · ' + escapeHtml(studentName(userById.get(activeStudent) || {}))
+    : '';
+
   showPage(`
       <h2 class="page-title">Статистика</h2>
-      <p class="page-subtitle">${formatClassName(activeClass)} · ${period.label}${statsPeriod === 'year' ? ' ' + studyYearLabel() : ''}</p>
+      <p class="page-subtitle">${formatClassName(activeClass)}${subtitleStudent} · ${period.label}${statsPeriod === 'year' ? ' ' + studyYearLabel() : ''}</p>
 
       <div class="stats-filters">
         <label class="stats-filter">
@@ -115,6 +137,17 @@ function renderStatistics(onBack) {
           <select id="statsClassSelect" class="field">
             ${isManager() ? `<option value="all" ${activeClass === 'all' ? 'selected' : ''}>Вся школа</option>` : ''}
             ${classList.map((c) => `<option value="${escapeHtml(c.key)}" ${c.key === activeClass ? 'selected' : ''}>${escapeHtml(formatClassName(c.key))} (${classSizes.get(c.key) || 0})</option>`).join('')}
+          </select>
+        </label>
+
+        <label class="stats-filter">
+          <span>Ученик</span>
+          <select id="statsStudentSelect" class="field">
+            <option value="">Все ученики</option>
+            ${studentList.map((u) => {
+    const id = u.uid || u.id;
+    return `<option value="${escapeHtml(id)}" ${id === activeStudent ? 'selected' : ''}>${escapeHtml(studentName(u))}</option>`;
+  }).join('')}
           </select>
         </label>
 
@@ -145,11 +178,11 @@ function renderStatistics(onBack) {
           <span class="stat-card__label">${plural(filtered.length, 'достижение', 'достижения', 'достижений')}</span>
         </div>
         <div class="stat-card">
-          <span class="stat-card__value">${classUsers.length}</span>
-          <span class="stat-card__label">${plural(classUsers.length, 'ученик', 'ученика', 'учеников')}</span>
+          <span class="stat-card__value">${scopeUsers.length}</span>
+          <span class="stat-card__label">${plural(scopeUsers.length, 'ученик', 'ученика', 'учеников')}</span>
         </div>
         <div class="stat-card">
-          <span class="stat-card__value">${classUsers.length ? (filtered.length / classUsers.length).toFixed(1) : 0}</span>
+          <span class="stat-card__value">${scopeUsers.length ? (filtered.length / scopeUsers.length).toFixed(1) : 0}</span>
           <span class="stat-card__label">на ученика</span>
         </div>
         <div class="stat-card">
@@ -203,6 +236,12 @@ function renderStatistics(onBack) {
 
   $id('statsClassSelect')?.addEventListener('change', (e) => {
     statsClass = e.target.value;
+    statsStudent = '';          // сменили класс — ученик сбрасывается
+    renderStatistics(onBack);
+  });
+
+  $id('statsStudentSelect')?.addEventListener('change', (e) => {
+    statsStudent = e.target.value;   // период НЕ трогаем
     renderStatistics(onBack);
   });
 
@@ -220,6 +259,14 @@ function renderStatistics(onBack) {
     statsTo = e.target.value;
     renderStatistics(onBack);
   });
+}
+
+// ============================================================
+//  ВСПОМОГАТЕЛЬНОЕ
+// ============================================================
+
+function studentName(u) {
+  return u.fullName || [u.lastName, u.firstName].filter(Boolean).join(' ') || u.firstName || 'Без имени';
 }
 
 // ============================================================

@@ -92,14 +92,14 @@ export async function showAchievement(id, onChanged) {
       </div>
     `);
 
-        // ---- лайк: вся логика теперь в likes.js ----
+        // ---- лайк ----
         bindLikeButtons($id('modalBody'), () => {
             if (typeof onChanged === 'function') onChanged();
         });
 
         // ---- редактирование ----
         document.getElementById('modalEditBtn')?.addEventListener('click', () => {
-            renderEditForm(a);
+            renderEditForm(a, onChanged);
         });
 
         // ---- удаление ----
@@ -125,7 +125,7 @@ export async function showAchievement(id, onChanged) {
 //  РЕДАКТИРОВАНИЕ
 // ============================================================
 
-function renderEditForm(a) {
+function renderEditForm(a, onChanged) {
     const container = $id('modalEditContainer');
     if (!container) return;
 
@@ -180,9 +180,11 @@ function renderEditForm(a) {
 
     document.getElementById('cancelEditAchBtn').addEventListener('click', () => {
         container.innerHTML = '';
+        container.style.display = 'none';
     });
 
     document.getElementById('saveEditBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('saveEditBtn');
         const title = document.getElementById('editAchTitle').value.trim();
         const category = buildEditPath();
         const desc = document.getElementById('editAchDesc').value.trim();
@@ -191,13 +193,21 @@ function renderEditForm(a) {
             alert('Заполните название и категорию');
             return;
         }
+
+        btn.disabled = true;
+        btn.textContent = 'Сохранение...';
         try {
             await editAchievement(a.id, title, category, desc);
             closeModal();
-            if (typeof window.__onAchievementEdited === 'function') window.__onAchievementEdited();
-            if (typeof window.__showMain === 'function') window.__showMain();
+            if (typeof onChanged === 'function') {
+                onChanged();
+            } else if (typeof window.__showMain === 'function') {
+                window.__showMain();
+            }
         } catch (err) {
             alert('Ошибка редактирования: ' + err.message);
+            btn.disabled = false;
+            btn.textContent = 'Сохранить';
         }
     });
 }

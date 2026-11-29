@@ -209,12 +209,31 @@ function toAuthor(user) {
     };
 }
 
-// Собирает до 30 id за один запрос (лимит оператора in в Firestore)
+function cacheAuthor(data) {
+    const author = toAuthor(data);
+    if (data.id) authorCache[data.id] = author;
+    if (data.uid) authorCache[data.uid] = author;
+    return author;
+}
+
+const CHUNK = 30; // лимит оператора in в Firestore
+
+// Ищем пачку по указанному полю; возвращает число найденных
+async function loadChunkByField(field, chunk) {
+    const q = query(collection(db, 'users'), where(field, 'in', chunk));
+    const snap = await getDocs(q);
+    snap.docs.forEach((d) => cacheAuthor({ id: d.id, ...d.data() }));
+    return snap.size;
+}
+
+// Пакетная загрузка авторов по списку userId из достижений.
+// В достижениях лежит uid пользователя, но бывают записи, где userId = id документа,
+// поэтому сначала ищем по uid, потом по documentId, остальных добираем по одному.
 export async function fetchAuthors(ids) {
     const uniq = [...new Set((ids || []).filter(Boolean))];
     const result = {};
-    const missing = [];
 
+    const missing = [];
     uniq.forEach((id) => {
         if (authorCache[id]) result[id] = authorCache[id];
         else missing.push(id);
@@ -222,40 +241,37 @@ export async function fetchAuthors(ids) {
 
     if (!missing.length) return result;
 
-    // 1. Прямые чтения по ID пачками
-    const CHUNK = 30;
+    // 1. Поиск по полю uid
     for (let i = 0; i < missing.length; i += CHUNK) {
         const chunk = missing.slice(i, i + CHUNK);
         try {
-            const q = query(collection(db, 'users'), where(documentId(), 'in', chunk));
-            const snap = await getDocs(q);
-            const found = new Set();
-
-            snap.docs.forEach((d) => {
-                const data = { id: d.id, ...d.data() };
-                const author = toAuthor(data);
-                found.add(d.id);
-                if (data.uid) found.add(data.uid);
-            });
-
-            // раскладываем по обоим ключам: id документа и uid
-            snap.docs.forEach((d) => {
-                const data = { id: d.id, ...d.data() };
-                const author = toAuthor(data);
-                authorCache[d.id] = author;
-                if (data.uid) authorCache[data.uid] = author;
-            });
-
-            chunk.forEach((id) => {
-                result[id] = authorCache[id] || EMPTY_AUTHOR;
-            });
+            await loadChunkByField('uid', chunk);
         } catch (e) {
-            console.warn('fetchAuthors: пачка не загрузилась, фолбэк по одному', e.message);
-            await Promise.all(chunk.map(async (id) => {
-                result[id] = await fetchAuthor(id);
-            }));
+            console.warn('fetchAuthors: поиск по uid не удался', e.message);
         }
     }
+
+    // 2. Кто не нашёлся — по ID документа
+    const byDocId = missing.filter((id) => !authorCache[id]);
+    for (let i = 0; i < byDocId.length; i += CHUNK) {
+        const chunk = byDocId.slice(i, i + CHUNK);
+        try {
+            await loadChunkByField(documentId(), chunk);
+        } catch (e) {
+            console.warn('fetchAuthors: поиск по id документа не удался', e.message);
+        }
+    }
+
+    // 3. Остальных — по одному через fetchUserDoc (умеет и uid, и id)
+    await Promise.all(
+        missing.map(async (id) => {
+            if (!authorCache[id]) await fetchAuthor(id);
+        })
+    );
+
+    uniq.forEach((id) => {
+        result[id] = authorCache[id] || EMPTY_AUTHOR;
+    });
 
     return result;
 }
@@ -270,8 +286,7 @@ export async function fetchAuthor(userId) {
             authorCache[userId] = EMPTY_AUTHOR;
             return EMPTY_AUTHOR;
         }
-        const author = toAuthor(user);
-        authorCache[userId] = author;
+        const author = cacheAuthor(user);
         return author;
     } catch (e) {
         console.error('Ошибка загрузки автора:', e);
