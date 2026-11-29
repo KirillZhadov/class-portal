@@ -30,6 +30,22 @@ export function isGuestLink() {
     return new URLSearchParams(location.search).get('guest') === '1';
 }
 
+// Флаг: гостевая сессия открыта именно по ссылке в этой вкладке
+function markGuestSession(on) {
+    try {
+        if (on) sessionStorage.setItem('guestSession', '1');
+        else sessionStorage.removeItem('guestSession');
+    } catch (e) { /* приватный режим */ }
+}
+
+function hasGuestSession() {
+    try {
+        return sessionStorage.getItem('guestSession') === '1';
+    } catch (e) {
+        return false;
+    }
+}
+
 async function ensureGuestDoc(user) {
     const existing = await fetchUserDoc(user.uid);
     if (existing) return existing;
@@ -108,6 +124,7 @@ async function handleLogin() {
     setBusy(btn, true, 'Вход...');
     try {
         await signInWithEmailAndPassword(auth, email, password);
+        markGuestSession(false);
         $id('loginPassword').value = '';
     } catch (e) {
         alert(explainAuthError(e));
@@ -173,6 +190,7 @@ async function handleRegister() {
         if (age !== null) userData.age = age;
 
         await addDoc(collection(db, 'users'), userData);
+        markGuestSession(false);
         alert('Регистрация прошла успешно!');
     } catch (e) {
         alert(explainAuthError(e));
@@ -187,6 +205,7 @@ async function handleRegister() {
 
 async function handleLogout() {
     try {
+        markGuestSession(false);
         await signOut(auth);
     } catch (e) {
         alert('Ошибка выхода: ' + e.message);
@@ -197,30 +216,46 @@ async function handleLogout() {
 //  СОСТОЯНИЕ ВХОДА
 // ============================================================
 
+let guestBusy = false;
+
 export function initAuthState(onLoggedIn) {
     onAuthStateChanged(auth, async (user) => {
 
-        // Гость открыл обычный адрес без ?guest=1 — выходим из гостевой сессии
+        // Анонимная сессия осталась от прошлого гостевого захода,
+        // а сейчас открыт обычный адрес — выходим один раз
         if (user && user.isAnonymous && !isGuestLink()) {
+            if (guestBusy) return;
+            guestBusy = true;
             try {
+                markGuestSession(false);
                 await signOut(auth);
             } catch (e) {
                 console.error('Не удалось выйти из гостевого режима:', e);
+            } finally {
+                guestBusy = false;
             }
             return;
         }
 
         if (!user) {
-            // ссылка ?guest=1 — тихо входим гостем
+            // ссылка ?guest=1 — входим гостем
             if (isGuestLink()) {
+                if (guestBusy) return;
+                guestBusy = true;
                 try {
                     await signInAnonymously(auth);
-                    return;
+                    markGuestSession(true);
                 } catch (e) {
                     console.error('Гостевой вход не удался:', e);
                     alert('Гостевой вход: ' + (e.code || e.message));
+                    resetState();
+                    showAuthScreen();
+                } finally {
+                    guestBusy = false;
                 }
+                return;
             }
+            markGuestSession(false);
             resetState();
             showAuthScreen();
             return;
@@ -235,6 +270,7 @@ export function initAuthState(onLoggedIn) {
 
             if (isAnon) {
                 userDoc = await ensureGuestDoc(user);
+                markGuestSession(true);
             }
 
             state.currentUserDoc = userDoc;
@@ -281,7 +317,6 @@ function explainAuthError(e) {
 
 // ============================================================
 //  ВИДИМОСТЬ ПО РОЛИ
-//  Гость: нет «Мой профиль» и «Выйти», статистика доступна
 // ============================================================
 
 export function applyRoleUi(userDoc = state.currentUserDoc) {
@@ -302,7 +337,6 @@ export function applyRoleUi(userDoc = state.currentUserDoc) {
         statsLink.style.display = canStat ? '' : 'none';
     }
 
-    // плашка «Гостевой режим» вместо кнопки выхода
     const footer = document.querySelector('.footer-actions');
     if (footer) {
         let note = $id('guestNote');
