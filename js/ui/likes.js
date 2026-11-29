@@ -1,84 +1,75 @@
 // ============================================================
-//  LIKES — постановка и снятие лайка
-//  Оптимистичный UI: кнопка меняется в тот же кадр,
-//  сеть догоняет в фоне. При ошибке — откат.
+//  LIKES — лайк ставится мгновенно, запись уходит в фон
 // ============================================================
 
 import { db } from '../firebase-config.js';
 import {
     collection, addDoc, getDocs, query, where, deleteDoc,
-    doc, getDoc, updateDoc, serverTimestamp
+    doc, updateDoc, serverTimestamp, increment
 } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js';
 import { state } from '../lib/state.js';
 
-// ============================================================
-//  ПЕРЕКЛЮЧЕНИЕ ЛАЙКА
-//  Возвращает { liked: boolean, count: number } или null
-// ============================================================
+function syncLike(achievementId, liked, delta) {
+    const user = state.currentUser;
+    if (!user) return;
 
-export async function toggleLike(achievementId) {
+    const achRef = doc(db, 'achievements', achievementId);
+    const tasks = [updateDoc(achRef, { likesCount: increment(delta) })];
+
+    if (liked) {
+        tasks.push(addDoc(collection(db, 'likes'), {
+            userId: user.uid,
+            achievementId,
+            createdAt: serverTimestamp()
+        }));
+    } else {
+        const q = query(
+            collection(db, 'likes'),
+            where('userId', '==', user.uid),
+            where('achievementId', '==', achievementId)
+        );
+        tasks.push(
+            getDocs(q).then((snap) => {
+                snap.docs.forEach((d) => deleteDoc(doc(db, 'likes', d.id)));
+            })
+        );
+    }
+
+    Promise.all(tasks).catch((err) => {
+        console.error('Ошибка синхронизации лайка:', err);
+        if (liked) state.userLikesSet.delete(achievementId);
+        else state.userLikesSet.add(achievementId);
+
+        const cached = (state.cache.achievements || []).find((x) => x.id === achievementId);
+        if (cached) cached.likesCount = Math.max(0, (cached.likesCount || 0) - delta);
+    });
+}
+
+export function toggleLike(achievementId) {
     const user = state.currentUser;
     if (!user) {
         alert('Войдите, чтобы ставить лайки');
         return null;
     }
 
-    const achRef = doc(db, 'achievements', achievementId);
+    const wasLiked = state.userLikesSet.has(achievementId);
+    const liked = !wasLiked;
+    const delta = liked ? 1 : -1;
 
-    // точный текущий счётчик нужен для возврата корректного числа
-    const achSnap = await getDoc(achRef);
-    if (!achSnap.exists()) return null;
+    if (liked) state.userLikesSet.add(achievementId);
+    else state.userLikesSet.delete(achievementId);
 
-    const data = achSnap.data();
-    if (data.isDeleted) return null;
-
-    if (data.userId === user.uid) {
-        alert('Нельзя ставить лайк на своё достижение');
-        return null;
+    const cached = (state.cache.achievements || []).find((x) => x.id === achievementId);
+    let count = 0;
+    if (cached) {
+        count = Math.max(0, (cached.likesCount || 0) + delta);
+        cached.likesCount = count;
     }
 
-    const current = Number(data.likesCount) || 0;
+    syncLike(achievementId, liked, delta);
 
-    // ищем свой лайк
-    const q = query(
-        collection(db, 'likes'),
-        where('userId', '==', user.uid),
-        where('achievementId', '==', achievementId)
-    );
-    const snap = await getDocs(q);
-    const wasLiked = !snap.empty;
-
-    // записи параллельно: лайк + счётчик
-    const writes = [];
-    if (wasLiked) {
-        snap.docs.forEach((d) => writes.push(deleteDoc(doc(db, 'likes', d.id))));
-    } else {
-        writes.push(addDoc(collection(db, 'likes'), {
-            userId: user.uid,
-            achievementId,
-            createdAt: serverTimestamp()
-        }));
-    }
-
-    const nextCount = Math.max(0, current + (wasLiked ? -1 : 1));
-    writes.push(updateDoc(achRef, { likesCount: nextCount }));
-    await Promise.all(writes);
-
-    // локальные копии
-    if (wasLiked) state.userLikesSet.delete(achievementId);
-    else state.userLikesSet.add(achievementId);
-
-    if (state.cache && state.cache.achievements) {
-        const item = state.cache.achievements.find((x) => x.id === achievementId);
-        if (item) item.likesCount = nextCount;
-    }
-
-    return { liked: !wasLiked, count: nextCount };
+    return { liked, count };
 }
-
-// ============================================================
-//  ПЕРЕРИСОВКА КНОПКИ
-// ============================================================
 
 function paint(btn, liked, count) {
     if (!btn) return;
@@ -90,73 +81,50 @@ function paint(btn, liked, count) {
     if (icon) icon.textContent = liked ? '♥' : '♡';
 
     const cnt = btn.querySelector('.js-like__count');
-    if (cnt) {
-        const n = Number(count);
-        cnt.textContent = String(Number.isFinite(n) ? n : 0);
+    if (cnt && Number.isFinite(Number(count))) {
+        cnt.textContent = String(Math.max(0, Number(count)));
     }
 
     btn.setAttribute('aria-label', liked ? 'Убрать лайк' : 'Поставить лайк');
 }
 
-// ============================================================
-//  ПРИВЯЗКА КНОПОК
-//  root — контейнер (по умолчанию весь документ)
-//  onChange(liked, count) — необязательный колбэк
-// ============================================================
-
 export function bindLikeButtons(root = document, onChange = null) {
     const scope = root || document;
 
     scope.querySelectorAll('.js-like').forEach((btn) => {
-        if (btn.dataset.likeBound === '1') return; // не вешаем дважды
+        if (btn.dataset.likeBound === '1') return;
         btn.dataset.likeBound = '1';
 
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation(); // не открываем карточку
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
             e.preventDefault();
 
             const id = btn.getAttribute('data-id');
             if (!id) return;
-            if (btn.dataset.busy === '1') return; // защита от двойного клика
-            btn.dataset.busy = '1';
 
-            // --- 1. снимок текущего состояния ---
             const wasLiked = btn.classList.contains('is-liked');
             const countEl = btn.querySelector('.js-like__count');
             const oldCount = parseInt(countEl ? countEl.textContent : '0', 10) || 0;
-            const optimistic = Math.max(0, oldCount + (wasLiked ? -1 : 1));
+            const nextCount = Math.max(0, oldCount + (wasLiked ? -1 : 1));
 
-            // --- 2. мгновенная перекраска (число тоже) ---
             document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
-                paint(b, !wasLiked, optimistic);
+                paint(b, !wasLiked, nextCount);
             });
 
-            try {
-                const res = await toggleLike(id);
+            const res = toggleLike(id);
 
-                if (!res) {
-                    // сервер отказал (своё достижение, нет прав) — откат
-                    document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
-                        paint(b, wasLiked, oldCount);
-                    });
-                    return;
-                }
-
-                // приводим к тому, что реально записалось
-                document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
-                    paint(b, res.liked, res.count);
-                });
-
-                if (typeof onChange === 'function') onChange(res.liked, res.count);
-            } catch (err) {
-                console.error('Ошибка лайка:', err);
+            if (!res) {
                 document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
                     paint(b, wasLiked, oldCount);
                 });
-                alert('Не удалось поставить лайк: ' + (err.code || err.message));
-            } finally {
-                btn.dataset.busy = '';
+                return;
             }
+
+            document.querySelectorAll(`.js-like[data-id="${id}"]`).forEach((b) => {
+                paint(b, res.liked, res.count || nextCount);
+            });
+
+            if (typeof onChange === 'function') onChange(res.liked, res.count || nextCount);
         });
     });
 }
