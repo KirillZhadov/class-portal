@@ -17,8 +17,6 @@ import { getClassDisplayWithQuotes, getClassKey, calcAge } from './utils.js';
 // 1. ПОЛЬЗОВАТЕЛИ
 // ============================================================
 
-// Документ текущего пользователя по uid: сначала прямой getDoc по ID,
-// и только если не нашёлся — поиск по полю uid
 export async function fetchUserDoc(uid) {
     if (!uid) return null;
 
@@ -218,7 +216,6 @@ function cacheAuthor(data) {
 
 const CHUNK = 30; // лимит оператора in в Firestore
 
-// Ищем пачку по указанному полю; возвращает число найденных
 async function loadChunkByField(field, chunk) {
     const q = query(collection(db, 'users'), where(field, 'in', chunk));
     const snap = await getDocs(q);
@@ -226,9 +223,6 @@ async function loadChunkByField(field, chunk) {
     return snap.size;
 }
 
-// Пакетная загрузка авторов по списку userId из достижений.
-// В достижениях лежит uid пользователя, но бывают записи, где userId = id документа,
-// поэтому сначала ищем по uid, потом по documentId, остальных добираем по одному.
 export async function fetchAuthors(ids) {
     const uniq = [...new Set((ids || []).filter(Boolean))];
     const result = {};
@@ -241,7 +235,6 @@ export async function fetchAuthors(ids) {
 
     if (!missing.length) return result;
 
-    // 1. Поиск по полю uid
     for (let i = 0; i < missing.length; i += CHUNK) {
         const chunk = missing.slice(i, i + CHUNK);
         try {
@@ -251,7 +244,6 @@ export async function fetchAuthors(ids) {
         }
     }
 
-    // 2. Кто не нашёлся — по ID документа
     const byDocId = missing.filter((id) => !authorCache[id]);
     for (let i = 0; i < byDocId.length; i += CHUNK) {
         const chunk = byDocId.slice(i, i + CHUNK);
@@ -262,7 +254,6 @@ export async function fetchAuthors(ids) {
         }
     }
 
-    // 3. Остальных — по одному через fetchUserDoc (умеет и uid, и id)
     await Promise.all(
         missing.map(async (id) => {
             if (!authorCache[id]) await fetchAuthor(id);
@@ -286,8 +277,7 @@ export async function fetchAuthor(userId) {
             authorCache[userId] = EMPTY_AUTHOR;
             return EMPTY_AUTHOR;
         }
-        const author = cacheAuthor(user);
-        return author;
+        return cacheAuthor(user);
     } catch (e) {
         console.error('Ошибка загрузки автора:', e);
         return EMPTY_AUTHOR;
@@ -302,6 +292,22 @@ export async function fetchAuthorName(userId) {
 // ============================================================
 // 5. ПРОСМОТРЫ
 // ============================================================
+
+// Список id достижений, которые текущий пользователь уже видел
+export async function fetchViewedIds() {
+    if (!state.currentUser) return [];
+    try {
+        const q = query(
+            collection(db, 'views'),
+            where('userId', '==', state.currentUser.uid)
+        );
+        const snap = await getDocs(q);
+        return snap.docs.map((d) => d.data().achievementId).filter(Boolean);
+    } catch (e) {
+        console.warn('Не удалось загрузить просмотры:', e.message);
+        return [];
+    }
+}
 
 export async function markAsViewed(achievementId) {
     if (!state.currentUser) return;

@@ -1,165 +1,195 @@
 // ============================================================
 //  FEED — лента новых достижений на главной
+//  Свёрнуто: название + счётчик. Клик → предпросмотр со стрелками.
+//  Просмотр ставится при показе предпросмотра — достижение уходит из ленты.
 // ============================================================
 
 import { $id, escapeHtml, formatDateTime } from '../lib/utils.js';
 import { formatCategoryPath } from '../config/categories.js';
 import { state } from '../lib/state.js';
-import { fetchAchievements, fetchAuthors, fetchUserLikes } from '../lib/api.js';
+import {
+    fetchAchievements, fetchAuthors, fetchUserLikes,
+    fetchViewedIds, markAsViewed, toggleLike
+} from '../lib/api.js';
 import { showAchievement } from '../ui/modal.js';
 
-// Состояние ленты: список свежих и текущая карточка
 let feedItems = [];
 let feedAuthors = {};
-let feedIndex = 0;
+let viewedIds = new Set();
+
+// ============================================================
+//  СВЁРНУТАЯ КАРТОЧКА
+// ============================================================
 
 export async function loadNewAchievement() {
     const card = $id('newAchievementCard');
     if (!card) return;
 
+    card.classList.remove('feed__card--open');
     card.innerHTML = '<div class="feed__card-placeholder">Загрузка...</div>';
 
     try {
-        const all = await fetchAchievements();
-        const now = new Date();
-        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        const [all, viewed] = await Promise.all([
+            fetchAchievements(),
+            fetchViewedIds().catch(() => [])
+        ]);
+        viewedIds = new Set(viewed);
+
+        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
         feedItems = all
             .filter((a) => {
-                const d = a.createdAt && typeof a.createdAt.toDate === 'function'
-                    ? a.createdAt.toDate()
-                    : a.createdAt ? new Date(a.createdAt) : null;
-                return d && d >= weekAgo;
+                const d = toDate(a.createdAt);
+                return d && d >= weekAgo && !viewedIds.has(a.id);
             })
-            .sort((a, b) => {
-                const da = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0);
-                const db = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || 0);
-                return db - da;
-            });
+            .sort((x, y) => toDate(y.createdAt) - toDate(x.createdAt));
 
         if (!feedItems.length) {
-            card.classList.remove('feed__card--list');
+            card.style.cursor = 'default';
+            card.onclick = null;
             card.innerHTML = '<div class="feed__card-placeholder">Новых достижений за неделю нет</div>';
             return;
         }
 
         feedAuthors = await fetchAuthors(feedItems.map((a) => a.userId));
 
-        // индекс не выходит за пределы после перезагрузки списка
-        if (feedIndex >= feedItems.length) feedIndex = 0;
+        card.style.cursor = 'pointer';
+        card.innerHTML = `
+      <div class="feed-preview__head">
+        <span class="feed-preview__counter">${feedItems.length} ${plural(feedItems.length, 'новое достижение', 'новых достижения', 'новых достижений')}</span>
+        <span class="feed-preview__open">Смотреть →</span>
+      </div>
+      <h3 class="feed-preview__title">${escapeHtml(feedItems[0].title)}</h3>
+      <p class="feed-preview__meta">${authorLine(feedItems[0].userId)}</p>
+    `;
 
-        card.classList.add('feed__card--list');
-        renderPreview(card);
+        card.onclick = () => openPreview(card);
     } catch (e) {
         console.error('Ошибка загрузки ленты:', e);
-        card.innerHTML = `<div class="feed__card-placeholder">Не удалось загрузить ленту</div>`;
+        card.innerHTML = '<div class="feed__card-placeholder">Не удалось загрузить ленту</div>';
     }
 }
 
 // ============================================================
-//  ПРЕДПРОСМОТР — одна карточка без описания
+//  ПРЕДПРОСМОТР СО СТРЕЛКАМИ
 // ============================================================
 
-function renderPreview(card) {
-    const a = feedItems[feedIndex];
-    if (!a) return;
+let previewIndex = 0;
 
-    const author = feedAuthors[a.userId] || { name: 'Неизвестно', classDisplay: '' };
-    const authorLine = author.classDisplay
-        ? `${escapeHtml(author.name)} (${escapeHtml(author.classDisplay)})`
-        : escapeHtml(author.name);
+async function openPreview(card) {
+    if (!feedItems.length) return;
 
-    const liked = state.userLikesSet.has(a.id);
-    const total = feedItems.length;
-    const prevDisabled = feedIndex === 0 ? 'disabled' : '';
-    const nextDisabled = feedIndex === total - 1 ? 'disabled' : '';
+    card.onclick = null;
+    card.classList.add('feed__card--open');
+    card.style.cursor = 'default';
 
-    card.innerHTML = `
-    <article class="feed-preview" data-id="${escapeHtml(a.id)}">
-      <div class="feed-preview__head">
-        <span class="feed-preview__counter">${feedIndex + 1} из ${total}</span>
-        <button type="button" class="feed-preview__open js-open-full">Читать полностью</button>
-      </div>
-
-      <h3 class="feed-preview__title js-open-full">${escapeHtml(a.title)}</h3>
-
-      <p class="feed-preview__author">${authorLine}</p>
-      <p class="feed-preview__meta">${escapeHtml(formatCategoryPath(a.category))}</p>
-      <p class="feed-preview__date">${formatDateTime(a.createdAt)}</p>
-
-      <div class="feed-preview__actions">
-        <button type="button" id="feedLikeBtn" class="like-btn ${liked ? 'like-btn--active' : ''}" data-id="${escapeHtml(a.id)}">
-          <span class="like-btn__icon">${liked ? '♥' : '♡'}</span>
-          <span class="like-btn__count">${a.likesCount || 0}</span>
-        </button>
-
-        <div class="feed-preview__nav">
-          <button type="button" class="feed-preview__arrow" id="feedPrevBtn" ${prevDisabled} aria-label="Предыдущее">←</button>
-          <button type="button" class="feed-preview__arrow" id="feedNextBtn" ${nextDisabled} aria-label="Следующее">→</button>
-        </div>
-      </div>
-    </article>
-  `;
-
-    bindPreviewHandlers(card, a);
+    if (previewIndex >= feedItems.length) previewIndex = 0;
+    await drawPreview(card);
 }
 
-function bindPreviewHandlers(card, a) {
-    // стрелки листают ленту без перезагрузки страницы
-    $id('feedPrevBtn')?.addEventListener('click', () => {
-        if (feedIndex > 0) {
-            feedIndex--;
-            renderPreview(card);
+async function drawPreview(card) {
+    const a = feedItems[previewIndex];
+    if (!a) return;
+
+    // просмотр сразу при показе предпросмотра
+    if (!viewedIds.has(a.id)) {
+        viewedIds.add(a.id);
+        markAsViewed(a.id).catch(() => { });
+    }
+
+    const liked = state.userLikesSet.has(a.id);
+
+    card.innerHTML = `
+    <div class="feed-preview">
+      <div class="feed-preview__head">
+        <span class="feed-preview__counter">${previewIndex + 1} из ${feedItems.length}</span>
+        <button type="button" class="feed-preview__open" id="feedOpenFull">Читать полностью</button>
+      </div>
+      <h3 class="feed-preview__title" id="feedTitle">${escapeHtml(a.title)}</h3>
+      <p class="feed-preview__author">${authorLine(a.userId)}</p>
+      <p class="feed-preview__meta">${escapeHtml(formatCategoryPath(a.category))}</p>
+      <p class="feed-preview__date">${formatDateTime(a.createdAt)}</p>
+      <div class="feed-preview__actions">
+        <button type="button" class="js-like ${liked ? 'is-liked' : 'is-not-liked'}" data-id="${escapeHtml(a.id)}">
+          <span class="js-like__icon">${liked ? '♥' : '♡'}</span>
+          <span class="js-like__count">${a.likesCount || 0}</span>
+        </button>
+        <div class="feed-preview__nav">
+          <button type="button" class="feed-preview__arrow" id="feedPrevBtn" ${previewIndex === 0 ? 'disabled' : ''}>←</button>
+          <button type="button" class="feed-preview__arrow" id="feedNextBtn" ${previewIndex === feedItems.length - 1 ? 'disabled' : ''}>→</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+    $id('feedPrevBtn')?.addEventListener('click', async () => {
+        if (previewIndex > 0) {
+            previewIndex--;
+            await drawPreview(card);
         }
     });
 
-    $id('feedNextBtn')?.addEventListener('click', () => {
-        if (feedIndex < feedItems.length - 1) {
-            feedIndex++;
-            renderPreview(card);
+    $id('feedNextBtn')?.addEventListener('click', async () => {
+        if (previewIndex < feedItems.length - 1) {
+            previewIndex++;
+            await drawPreview(card);
         }
     });
 
-    // полное достижение — только по кнопке или заголовку
-    card.querySelectorAll('.js-open-full').forEach((el) => {
-        el.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openFull(a.id);
-        });
-    });
+    const openFull = () => showAchievement(a.id, () => loadNewAchievement());
+    $id('feedOpenFull')?.addEventListener('click', openFull);
+    $id('feedTitle')?.addEventListener('click', openFull);
 
-    // лайк прямо из предпросмотра
-    $id('feedLikeBtn')?.addEventListener('click', async (e) => {
+    card.querySelector('.js-like')?.addEventListener('click', async (e) => {
         e.stopPropagation();
         if (!state.currentUser) return;
         try {
-            const { toggleLike } = await import('../lib/api.js');
-            const likeDocId = state.userLikesDoc?.[a.id];
             const wasLiked = state.userLikesSet.has(a.id);
+            const likeDocId = state.userLikesDoc ? state.userLikesDoc[a.id] : null;
             const nowLiked = await toggleLike(a.id, wasLiked, likeDocId);
 
             if (nowLiked) state.userLikesSet.add(a.id);
             else state.userLikesSet.delete(a.id);
 
             a.likesCount = Math.max(0, (a.likesCount || 0) + (nowLiked ? 1 : -1));
-            renderPreview(card);
+            await drawPreview(card);
         } catch (err) {
             console.error('Ошибка лайка:', err);
         }
     });
 }
 
-// Просмотр фиксируется только при открытии полного достижения,
-// поэтому карточка не исчезает из ленты от простого листания
-function openFull(id) {
-    showAchievement(id, () => {
-        loadNewAchievement();
-    });
+// ============================================================
+//  ВСПОМОГАТЕЛЬНОЕ
+// ============================================================
+
+function toDate(ts) {
+    if (!ts) return null;
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    return isNaN(d) ? null : d;
 }
 
-/**
- * @param {Object} handlers { profile, students, top, statistics }
- */
+function plural(n, one, few, many) {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+}
+
+function authorLine(userId) {
+    const author = feedAuthors[userId];
+    if (!author) return 'Неизвестно';
+    const name = escapeHtml(author.name || 'Неизвестно');
+    return author.classDisplay
+        ? `${name} (${escapeHtml(author.classDisplay)})`
+        : name;
+}
+
+// ============================================================
+//  ССЫЛКИ И ЛАЙКИ
+// ============================================================
+
 export function bindFeedLinks(handlers = {}) {
     const map = {
         showProfileLink: handlers.profile,
