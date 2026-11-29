@@ -18,7 +18,7 @@ import {
     $id, escapeHtml, validateRussianLetter,
     getClassDisplayWithQuotes, calcAge, ROLE_STUDENT
 } from '../lib/utils.js';
-import { state, resetState } from '../lib/state.js';
+import { state, resetState, setUserLikesFull } from '../lib/state.js';
 import { fetchUserDoc, fetchUserLikes } from '../lib/api.js';
 import { showAuthScreen, showAppScreen, showMainContent } from '../ui/layout.js';
 
@@ -30,7 +30,6 @@ export function isGuestLink() {
     return new URLSearchParams(location.search).get('guest') === '1';
 }
 
-// Документ гостя: создаётся один раз при первом входе по ссылке
 async function ensureGuestDoc(user) {
     const existing = await fetchUserDoc(user.uid);
     if (existing) return existing;
@@ -200,6 +199,17 @@ async function handleLogout() {
 
 export function initAuthState(onLoggedIn) {
     onAuthStateChanged(auth, async (user) => {
+
+        // Гость открыл обычный адрес без ?guest=1 — выходим из гостевой сессии
+        if (user && user.isAnonymous && !isGuestLink()) {
+            try {
+                await signOut(auth);
+            } catch (e) {
+                console.error('Не удалось выйти из гостевого режима:', e);
+            }
+            return;
+        }
+
         if (!user) {
             // ссылка ?guest=1 — тихо входим гостем
             if (isGuestLink()) {
@@ -208,7 +218,7 @@ export function initAuthState(onLoggedIn) {
                     return;
                 } catch (e) {
                     console.error('Гостевой вход не удался:', e);
-                    alert('Гостевой режим недоступен. Попросите организатора открыть ссылку заново.');
+                    alert('Гостевой вход: ' + (e.code || e.message));
                 }
             }
             resetState();
@@ -220,7 +230,7 @@ export function initAuthState(onLoggedIn) {
         showAppScreen();
 
         try {
-            const isAnon = user.isAnonymous || !!user.providerData.find(p => p.providerId === 'anonymous');
+            const isAnon = user.isAnonymous || !!user.providerData.find((p) => p.providerId === 'anonymous');
             let userDoc = await fetchUserDoc(user.uid);
 
             if (isAnon) {
@@ -230,8 +240,7 @@ export function initAuthState(onLoggedIn) {
             state.currentUserDoc = userDoc;
 
             const likes = await fetchUserLikes(user.uid);
-            state.userLikesSet = new Set(likes.ids);
-            state.userLikesDoc = likes.docByAchievement || {};
+            setUserLikesFull(likes);
 
             applyRoleUi(userDoc);
             showMainContent();
@@ -266,6 +275,7 @@ function explainAuthError(e) {
     if (code.includes('wrong-password') || code.includes('invalid-credential')) return 'Неверный пароль';
     if (code.includes('too-many-requests')) return 'Слишком много попыток. Попробуйте позже';
     if (code.includes('network')) return 'Нет соединения с интернетом';
+    if (code.includes('admin-restricted-operation')) return 'Гостевой вход выключен в настройках Firebase';
     return 'Ошибка: ' + (e.message || 'неизвестная');
 }
 
