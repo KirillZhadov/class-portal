@@ -22,6 +22,7 @@ import { CATEGORIES_CONFIG, buildCategoryPath } from '../config/categories.js';
 
 let profileUid = null;
 let profileSort = 'date'; // 'date' | 'popular'
+let addForUid = null;     // кому добавляем достижение при открытой форме
 
 // ============================================================
 //  ОТРИСОВКА ПРОФИЛЯ
@@ -44,6 +45,7 @@ export async function showProfile(uid, onBack) {
 
     const isOwn = state.currentUser && state.currentUser.uid === uid;
     const isAdmin = hasRole(state.currentUserDoc, ROLE_ADMIN);
+    const canAddForOther = isAdmin && !isOwn;
     const sorted = sortAchievements(achievements, profileSort);
 
     const classStr = user.classLetter
@@ -72,7 +74,15 @@ export async function showProfile(uid, onBack) {
           <div id="addAchievementForm" class="edit-panel" style="display:none;"></div>
         ` : ''}
 
-        ${isAdmin && !isOwn ? `
+        ${canAddForOther ? `
+          <div class="profile__actions">
+            <button id="adminAddAchievementBtn" class="btn-primary">Добавить достижение ученику</button>
+            <button id="adminDeleteUserBtn" class="btn-danger">Удалить аккаунт</button>
+          </div>
+          <div id="addAchievementForm" class="edit-panel" style="display:none;"></div>
+        ` : ''}
+
+        ${isAdmin && isOwn ? `
           <div class="profile__actions">
             <button id="adminDeleteUserBtn" class="btn-danger">Удалить аккаунт</button>
           </div>
@@ -101,7 +111,7 @@ export async function showProfile(uid, onBack) {
     `);
 
     bindBackToMain(onBack || (() => window.__showMain && window.__showMain()));
-    bindProfileEvents(user, isOwn, isAdmin);
+    bindProfileEvents(user, isOwn, isAdmin, canAddForOther);
     bindLikeButtons(document.getElementById('profileAchievements'));
   } catch (e) {
     console.error('Ошибка профиля:', e);
@@ -125,7 +135,7 @@ function sortAchievements(list, mode) {
 //  СОБЫТИЯ ПРОФИЛЯ
 // ============================================================
 
-function bindProfileEvents(user, isOwn, isAdmin) {
+function bindProfileEvents(user, isOwn, isAdmin, canAddForOther) {
   document.querySelectorAll('.js-open-achievement').forEach((el) => {
     el.addEventListener('click', () => {
       showAchievement(el.getAttribute('data-id'), () => showProfile(profileUid));
@@ -142,14 +152,11 @@ function bindProfileEvents(user, isOwn, isAdmin) {
   $id('editProfileBtn')?.addEventListener('click', () => openEditProfileForm(user));
 
   $id('showAddAchievementBtn')?.addEventListener('click', () => {
-    const form = $id('addAchievementForm');
-    if (!form) return;
-    if (form.style.display === 'block') {
-      form.style.display = 'none';
-    } else {
-      form.style.display = 'block';
-      renderAddAchievementForm();
-    }
+    toggleAddAchievementForm(state.currentUser.uid);
+  });
+
+  $id('adminAddAchievementBtn')?.addEventListener('click', () => {
+    toggleAddAchievementForm(user.uid);
   });
 
   $id('adminDeleteUserBtn')?.addEventListener('click', async () => {
@@ -162,6 +169,22 @@ function bindProfileEvents(user, isOwn, isAdmin) {
       alert('Ошибка: ' + e.message);
     }
   });
+}
+
+function toggleAddAchievementForm(targetUid) {
+  const form = $id('addAchievementForm');
+  if (!form) return;
+
+  if (form.style.display === 'block') {
+    form.style.display = 'none';
+    form.innerHTML = '';
+    addForUid = null;
+    return;
+  }
+
+  addForUid = targetUid;
+  form.style.display = 'block';
+  renderAddAchievementForm();
 }
 
 // ============================================================
@@ -284,6 +307,7 @@ function renderAddAchievementForm() {
   $id('cancelAddAchievementBtn').addEventListener('click', () => {
     form.style.display = 'none';
     form.innerHTML = '';
+    addForUid = null;
   });
 
   $id('submitAchievementBtn').addEventListener('click', async () => {
@@ -304,9 +328,11 @@ function renderAddAchievementForm() {
     btn.disabled = true;
     btn.textContent = 'Публикация...';
     try {
-      await addAchievement(title, category, description);
+      const ownerUid = addForUid || state.currentUser.uid;
+      await addAchievement(title, category, description, ownerUid);
       form.style.display = 'none';
       form.innerHTML = '';
+      addForUid = null;
       showProfile(profileUid);
     } catch (e) {
       alert('Ошибка публикации: ' + e.message);

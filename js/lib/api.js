@@ -116,13 +116,22 @@ export async function fetchAchievement(id) {
     return { id: snap.id, ...snap.data() };
 }
 
-export async function addAchievement(title, category, description) {
+/**
+ * Создаёт достижение.
+ * targetUid — кому принадлежит достижение:
+ *   null  → текущему пользователю (своё достижение);
+ *   uid   → ученику (используется админом на чужом профиле).
+ */
+export async function addAchievement(title, category, description, targetUid = null) {
     if (!state.currentUser) throw new Error('Нет авторизации');
+
+    const ownerUid = targetUid || state.currentUser.uid;
+
     const data = {
         title: title.trim(),
         category: category.trim(),
         description: (description || '').trim(),
-        userId: state.currentUser.uid,
+        userId: ownerUid,
         likesCount: 0,
         isDeleted: false,
         createdAt: serverTimestamp()
