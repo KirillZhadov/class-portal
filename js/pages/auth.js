@@ -24,8 +24,7 @@ import { showAuthScreen, showAppScreen, showMainContent } from '../ui/layout.js'
 
 // ============================================================
 //  ГОСТЕВОЙ РЕЖИМ
-//  GitHub Pages вырезает ?guest=1 при редиректе на /class-portal/,
-//  поэтому поддерживаем и хэш: /class-portal/#guest
+//  ?guest=1 в адресе, либо #guest в хэше
 // ============================================================
 
 export function isGuestLink() {
@@ -64,6 +63,36 @@ async function ensureGuestDoc(user) {
 }
 
 // ============================================================
+//  ПОКАЗ / СКРЫТИЕ ПАРОЛЯ
+// ============================================================
+
+function initPasswordToggles() {
+    document.querySelectorAll('.password-toggle').forEach((btn) => {
+        if (btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+
+        btn.addEventListener('click', () => {
+            const input = $id(btn.dataset.target);
+            if (!input) return;
+
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            btn.classList.toggle('is-visible', show);
+            btn.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+            btn.setAttribute('title', show ? 'Скрыть пароль' : 'Показать пароль');
+
+            // курсор остаётся в конце — удобно проверять набранное
+            try {
+                const end = input.value.length;
+                input.setSelectionRange(end, end);
+            } catch (e) { /* некоторые браузеры не дают */ }
+
+            input.focus();
+        });
+    });
+}
+
+// ============================================================
 //  ПЕРЕКЛЮЧЕНИЕ ФОРМ
 // ============================================================
 
@@ -73,11 +102,14 @@ export function initAuthForms() {
     const loginForm = $id('loginForm');
     const registerForm = $id('registerForm');
 
+    initPasswordToggles();
+
     if (showRegister) {
         showRegister.addEventListener('click', (e) => {
             e.preventDefault();
             if (loginForm) loginForm.style.display = 'none';
             if (registerForm) registerForm.style.display = 'block';
+            resetPasswordToggles();
         });
     }
 
@@ -86,6 +118,7 @@ export function initAuthForms() {
             e.preventDefault();
             if (registerForm) registerForm.style.display = 'none';
             if (loginForm) loginForm.style.display = 'block';
+            resetPasswordToggles();
         });
     }
 
@@ -99,6 +132,16 @@ export function initAuthForms() {
     $id('loginBtn')?.addEventListener('click', handleLogin);
     $id('registerBtn')?.addEventListener('click', handleRegister);
     $id('logoutBtn')?.addEventListener('click', handleLogout);
+}
+
+function resetPasswordToggles() {
+    document.querySelectorAll('.password-toggle').forEach((btn) => {
+        const input = $id(btn.dataset.target);
+        if (input) input.type = 'password';
+        btn.classList.remove('is-visible');
+        btn.setAttribute('aria-label', 'Показать пароль');
+        btn.setAttribute('title', 'Показать пароль');
+    });
 }
 
 // ============================================================
@@ -121,6 +164,7 @@ async function handleLogin() {
         await signInWithEmailAndPassword(auth, email, password);
         const passField = $id('loginPassword');
         if (passField) passField.value = '';
+        resetPasswordToggles();
     } catch (e) {
         alert(explainAuthError(e));
     } finally {
@@ -186,6 +230,7 @@ async function handleRegister() {
 
         await addDoc(collection(db, 'users'), userData);
         markGuestSession(false);
+        resetPasswordToggles();
         alert('Регистрация прошла успешно!');
     } catch (e) {
         alert(explainAuthError(e));
@@ -201,6 +246,7 @@ async function handleRegister() {
 async function handleLogout() {
     try {
         markGuestSession(false);
+        resetPasswordToggles();
         await signOut(auth);
     } catch (e) {
         alert('Ошибка выхода: ' + e.message);
@@ -216,8 +262,6 @@ let guestBusy = false;
 export function initAuthState(onLoggedIn) {
     onAuthStateChanged(auth, async (user) => {
 
-        // Анонимная сессия осталась от прошлого гостевого захода,
-        // а сейчас открыт обычный адрес — выходим из гостя.
         if (user && user.isAnonymous && !isGuestLink()) {
             if (guestBusy) return;
             guestBusy = true;
@@ -233,7 +277,6 @@ export function initAuthState(onLoggedIn) {
         }
 
         if (!user) {
-            // Гостевая ссылка — тихо входим анонимно
             if (isGuestLink()) {
                 if (guestBusy) return;
                 guestBusy = true;
@@ -254,6 +297,7 @@ export function initAuthState(onLoggedIn) {
             markGuestSession(false);
             resetState();
             showAuthScreen();
+            initPasswordToggles();
             return;
         }
 
@@ -311,7 +355,7 @@ function explainAuthError(e) {
     if (code.includes('weak-password')) return 'Слишком простой пароль (минимум 6 символов)';
     if (code.includes('user-not-found')) return 'Пользователь с таким email не найден';
     if (code.includes('wrong-password') || code.includes('invalid-credential')) return 'Неверный пароль';
-    if (code.includes('too-many-requests')) return 'Слишком много попыток. Попробуйте позже';
+    if (code.includes('too-many-requests')) return 'Слишком多 попыток. Попробуйте позже';
     if (code.includes('network')) return 'Нет соединения с интернетом';
     if (code.includes('admin-restricted-operation')) return 'Гостевой вход выключен в настройках Firebase';
     return 'Ошибка: ' + (e.message || 'неизвестная');
@@ -319,7 +363,6 @@ function explainAuthError(e) {
 
 // ============================================================
 //  ВИДИМОСТЬ ПО РОЛИ
-//  Гость: нет «Мой профиль» и «Выйти», статистика доступна
 // ============================================================
 
 export function applyRoleUi(userDoc = state.currentUserDoc) {

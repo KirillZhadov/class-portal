@@ -36,7 +36,11 @@
         </div>
         <div class="field">
           <span class="field__label">Пароль</span>
-          <input type="password" id="loginPassword" placeholder="••••••" autocomplete="current-password" />
+          <div class="field__password">
+            <input type="password" id="loginPassword" placeholder="••••••" autocomplete="current-password" />
+            <button type="button" class="password-toggle" data-target="loginPassword" aria-label="Показать пароль"
+              title="Показать пароль">👁</button>
+          </div>
         </div>
 
         <button type="button" id="loginBtn" class="btn btn--block">Войти</button>
@@ -65,7 +69,11 @@
         </div>
         <div class="field">
           <span class="field__label">Пароль</span>
-          <input type="password" id="regPassword" placeholder="Минимум 6 символов" required />
+          <div class="field__password">
+            <input type="password" id="regPassword" placeholder="Минимум 6 символов" required />
+            <button type="button" class="password-toggle" data-target="regPassword" aria-label="Показать пароль"
+              title="Показать пароль">👁</button>
+          </div>
         </div>
 
         <div class="field-row">
